@@ -19,7 +19,7 @@ const stops={
   ]
 }
 
-export function visits({camera,canvas,start,end,close}){
+export function visits({camera,canvas,start,end,close,onTap}){
   const memory={},pointers=new Map(),keys=new Set()
   const pose={x:0,y:1.65,z:0,pitch:0,yaw:0,fov:68}
   let place='',model,room=0,elapsed=0,auto=false,tap,request=0,step,prev=0,hintUntil=0
@@ -151,14 +151,14 @@ export function visits({camera,canvas,start,end,close}){
     const p=pointers.get(e.pointerId);pointers.delete(e.pointerId)
     if(!p||p.travel>8||performance.now()-p.time>370)return
     if(tap&&p.time-tap.time<415&&Math.hypot(p.x-tap.x,p.y-tap.y)<27){moveTo(p);tap=null}
-    else tap=p
+    else{tap=p;onTap?.(p.x,p.y)}
   })
   for(const evt of ['lostpointercapture','pointercancel'])intercept(canvas,evt,e=>pointers.delete(e.pointerId))
   intercept(canvas,'wheel',e=>zoom(Math.exp(clamp(e.deltaY*.0014,-.23,.23))))
   for(const id of ['plus','minus'])intercept($('#'+id),'click',()=>zoom(id==='plus'?.8:1.25))
   window.addEventListener('keydown',e=>{
     if(!place||$('#modal').open||e.target.tagName==='INPUT'&&e.key!=='Escape')return
-    if(e.key==='Escape'&&!$('#graphics').hidden)return
+    if(e.key==='Escape'&&(!$('#graphics').hidden||!$('#infoCard')?.hidden))return
     if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Home','+','-','='].includes(e.key)&&!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))return
     e.preventDefault();e.stopImmediatePropagation()
     if(e.key==='Escape'||e.key==='Home'){leave();return}

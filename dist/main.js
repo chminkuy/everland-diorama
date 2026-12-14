@@ -12,6 +12,7 @@ import {walkers, parkLights} from './park-life.js'
 import {optics} from './optics.js'
 import {weather} from './weather.js'
 import {createParkAudio} from './audio.js'
+import {INFO_CARDS,ANIMAL_KIND_TO_CARD,RIDE_INDEX_TO_CARD,MARKER_VIEW_TO_CARD} from './info-cards.js'
 
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const {min,max,sin,cos,PI,hypot,atan2}=Math
@@ -93,6 +94,7 @@ for(const [button,panel] of pairs){
   button.onclick=()=>{
     const open=panel.hidden
     closePanels()
+    if(open&&panel.id==='graphics')hideInfoCard()
     button.setAttribute('aria-expanded',open);panel.hidden=!open
   }
   panel.querySelector('[data-close]').onclick=()=>{closePanels();button.focus()}
@@ -493,6 +495,138 @@ $('#stopDrive').onclick=()=>{
 }
 
 const ray=new T.Raycaster()
+const pickSpherePt=new T.Vector3()
+let activeCardKey=''
+
+function hideInfoCard(){
+  activeCardKey=''
+  $('#infoCard').hidden=true
+}
+
+function showInfoCard(key){
+  const data=INFO_CARDS[key]
+  if(!data)return false
+  if(!$('#graphics').hidden)closePanels()
+  activeCardKey=key
+  $('#cardCat').textContent=data.category
+  $('#cardTitle').textContent=data.name
+  $('#cardSpec').textContent=data.spec
+  $('#cardDesc').textContent=data.desc
+  const actionsEl=$('#cardActions')
+  actionsEl.replaceChildren()
+  for(const act of data.actions){
+    const btn=document.createElement('button')
+    btn.textContent=act.label
+    if(act.primary)btn.classList.add('primary')
+    icon(btn,act.icon||'view')
+    btn.onclick=()=>{
+      if(act.view!==undefined){
+        go(act.view)
+      }else if(act.tour==='coaster'){
+        hideInfoCard();startCoasterPOV(true)
+      }else if(act.tour==='gondola'){
+        hideInfoCard();startGondola(false,true)
+      }else if(act.tour==='walk'){
+        hideInfoCard();startWalk(false,true)
+      }else if(act.visit){
+        hideInfoCard();visit.enter(act.visit[0],act.visit[1]||0)
+      }else if(act.orbit){
+        const [ox,oyOff,oz,od,oang,otilt]=act.orbit
+        if(visit.place)visit.leave()
+        if(coasterPOV)stopCoasterPOV()
+        gondolaTour=walk=skyline=false;closePanels();mark(-1)
+        fly(resolveViewOcclusion({x:ox,y:heightAt(ox,oz)+oyOff,z:oz,d:od,angle:oang,tilt:otilt}),1150)
+        syncHash(true)
+      }
+    }
+    actionsEl.append(btn)
+  }
+  const card=$('#infoCard')
+  card.hidden=false
+  card.getAnimations?.().forEach(a=>{a.currentTime=0;a.play()})
+  return true
+}
+$('#cardClose').onclick=hideInfoCard
+
+function pickSceneEntity(clientX,clientY){
+  ray.setFromCamera({x:clientX/W*2-1,y:1-clientY/H*2},camera)
+  if(visit.place&&visit.model?.scene){
+    const vHits=ray.intersectObject(visit.model.scene,true)
+    for(const h of vHits){
+      const kind=h.object?.userData?.animalKind
+      if(kind&&ANIMAL_KIND_TO_CARD[kind])return ANIMAL_KIND_TO_CARD[kind]
+    }
+    return null
+  }
+
+  let bestAnimal=null,bestAnimalDist=Infinity
+  const aHits=ray.intersectObjects(zones.animalMeshes,false)
+  if(aHits.length){
+    const kind=aHits[0].object?.userData?.animalKind
+    if(kind&&ANIMAL_KIND_TO_CARD[kind]){
+      bestAnimal=ANIMAL_KIND_TO_CARD[kind]
+      bestAnimalDist=aHits[0].distance
+    }
+  }
+  const padScale=clamp(orbit.d/210,1.05,2.2)
+  for(const sp of zones.animalSpots){
+    pickSpherePt.set(sp.x,sp.y,sp.z)
+    const along=pickSpherePt.clone().sub(ray.ray.origin).dot(ray.ray.direction)
+    if(along<=0||along>=bestAnimalDist)continue
+    const rad=sp.r*padScale
+    if(ray.ray.distanceSqToPoint(pickSpherePt)<=rad*rad){
+      bestAnimal=sp.key
+      bestAnimalDist=along
+    }
+  }
+
+  let bestRideKey=null,bestRideDist=Infinity
+  for(let j=0;j<rides.length;j++){
+    const root=rides[j].objects
+    const hit=root&&ray.intersectObjects(root,true)[0]
+    if(hit&&hit.distance<bestRideDist){bestRideDist=hit.distance;bestRideKey=RIDE_INDEX_TO_CARD[j]}
+  }
+  // Open-lattice / spoked silhouette volumes (T Express truss, Space Wheel disc, Columbus swing)
+  const tBase=heightAt(-42,196)
+  const tBox=new T.Box3(new T.Vector3(-206,tBase+2,194),new T.Vector3(14,tBase+55,286))
+  if(ray.ray.intersectBox(tBox,pickSpherePt)){
+    const d=ray.ray.origin.distanceTo(pickSpherePt)
+    if(d<bestRideDist){bestRideDist=d;bestRideKey='texpress'}
+  }
+  if(Math.abs(ray.ray.direction.z)>.02){
+    const wheelT=(-64-ray.ray.origin.z)/ray.ray.direction.z
+    if(wheelT>0&&wheelT<bestRideDist){
+      const wx=ray.ray.origin.x+ray.ray.direction.x*wheelT
+      const wy=ray.ray.origin.y+ray.ray.direction.y*wheelT
+      const wCy=heightAt(-372,-64)+28
+      if(hypot(wx+372,wy-wCy)<27){bestRideDist=wheelT;bestRideKey='spacewheel'}
+    }
+  }
+  pickSpherePt.set(-226,heightAt(-226,-88)+15,-88)
+  const colAlong=pickSpherePt.clone().sub(ray.ray.origin).dot(ray.ray.direction)
+  if(colAlong>0&&colAlong<bestRideDist&&ray.ray.distanceSqToPoint(pickSpherePt)<=19*19){
+    bestRideDist=colAlong;bestRideKey='columbus'
+  }
+
+  if(bestAnimal&&bestAnimalDist<=bestRideDist+2)return bestAnimal
+  if(bestRideKey)return bestRideKey
+
+  const gHit=ray.intersectObjects([zones.group,terrain.parkBuildings,terrain.ground],true)[0]
+  if(!gHit)return bestAnimal
+  const {x,y,z}=gHit.point
+  const gy=heightAt(x,z)
+  if(hypot(x+482,z+182)<38)return 'thunderfalls'
+  if(hypot(x-232,z-76)<46)return 'amazon'
+  if(hypot(x+352,z-30.5)<13.5)return 'carousel'
+  if(hypot(x+202,z+138)<36&&(y>gy+1.6||hypot(x+202,z+138)<18))return 'rollingxtrain'
+  if(hypot(x+18,z+210)<13.5)return 'magictree'
+  if(hypot(x+348,z-156)<12.5)return 'windmill'
+  if(Math.abs(x+198)<40&&Math.abs(z-122)<15)return 'rosegarden'
+  if(hypot(x+69,z+128)<27)return 'pandaworld'
+  if(x>-336&&x<-268&&z>94&&z<190)return 'fourseasons'
+  if(x>345&&x<548&&z>52&&z<204)return 'lostvalley'
+  return null
+}
 function focus(x,y){
   manual()
   ray.setFromCamera({x:x/W*2-1,y:1-y/H*2},camera)
@@ -561,27 +695,9 @@ canvas.onpointerup=e=>{
   if(tap&&p.t-tap.t<390&&hypot(p.x-tap.x,p.y-tap.y)<24){focus(p.x,p.y);tap=null}
   else{
     tap=p
-    if(orbit.d<550){
-      ray.setFromCamera({x:p.x/W*2-1,y:1-p.y/H*2},camera)
-      // Single-tap on a ride jumps to its close-up preset
-      let nearest=Infinity,index=-1
-      for(let j=0;j<rides.length;j++){
-        const root=rides[j].objects
-        const hit=root&&ray.intersectObjects(root,true)[0]
-        if(hit&&hit.distance<nearest){nearest=hit.distance;index=j}
-      }
-      if(index>=0){tap=null;go(11+index);return}
-      // Single-tap on Panda World or Lost Valley opens 1st-person habitat visit!
-      const gHit=ray.intersectObjects([zones.group,terrain.parkBuildings],true)[0]
-      if(gHit){
-        const {x,z}=gHit.point
-        const venue=hypot(x+69,z+128)<28?'panda':(x>340&&x<560&&z>40&&z<215)?'safari':''
-        if(venue){
-          const link=tap
-          setTimeout(()=>{if(tap===link&&!pointers.size&&!visit.place&&!dlg.open){tap=null;visit.enter(venue)}},400)
-        }
-      }
-    }
+    const picked=pickSceneEntity(p.x,p.y)
+    if(picked)showInfoCard(picked)
+    else if(activeCardKey)hideInfoCard()
   }
 }
 canvas.onlostpointercapture=canvas.onpointercancel=e=>pointers.delete(e.pointerId)
@@ -598,6 +714,7 @@ $('#north').onclick=()=>{if(!coasterPOV){manual();fly({...orbit,angle:0},750)}}
 window.addEventListener('keydown',e=>{
   if($('#modal').open||e.target.tagName==='INPUT')return
   if(e.key==='Escape'){
+    if(!$('#infoCard').hidden){hideInfoCard();return}
     closePanels()
     if(coasterPOV){stopCoasterPOV();go(2)}
     return
@@ -628,7 +745,12 @@ const points=[
   el.textContent=label;el.className=id<0?'zoneLabel':'marker'
   if(id>=0){
     if(id>=11){el.classList.add('rideTag');icon(el,id===16?'cable':'wheel')}
-    el.onclick=()=>go(id);el.style.setProperty('--stem',h+'px')
+    el.onclick=()=>{
+      go(id)
+      const cardKey=MARKER_VIEW_TO_CARD[id]
+      if(cardKey)showInfoCard(cardKey)
+    }
+    el.style.setProperty('--stem',h+'px')
   }
   $('#labels').append(el)
   return {el,pos:new T.Vector3(x,y,z),id,h:h||0}
@@ -758,6 +880,11 @@ if(document.fullscreenEnabled){
 let savedPark
 const visit=visits({
   camera,canvas,close:closePanels,
+  onTap(x,y){
+    const picked=pickSceneEntity(x,y)
+    if(picked)showInfoCard(picked)
+    else if(activeCardKey)hideInfoCard()
+  },
   start(which){
     if(coasterPOV)stopCoasterPOV()
     savedPark={orbit:{...orbit},selected:animation?-1:selected,skyline,playing:play,slug:lastViewSlug}
@@ -961,10 +1088,19 @@ window.__diorama={
   applyHash,
   parseHashState,
   currentViewSlug,
+  showInfoCard,
+  hideInfoCard,
+  pickSceneEntity,
+  projectPoint(x,y,z){
+    const v=new T.Vector3(x,y,z).project(camera)
+    return {x:(v.x+1)*W/2,y:(1-v.y)*H/2,z:v.z}
+  },
+  getAnimalSpots(){return zones.animalSpots},
   getState(){
     return {
       mobile,mode,quality,lowPowerScale,lastFps,W,H,
       selected,season,hour,hash:location.hash,viewSlug:currentViewSlug(),
+      activeCardKey,
       canvasW:canvas.width,canvasH:canvas.height,
       pixelRatio:renderer.getPixelRatio(),
       orbit:{...orbit},

@@ -527,6 +527,7 @@ export function createWildlifeKit(T) {
     const mesh = new T.Mesh(g, mat)
     mesh.scale.setScalar(scale)
     mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData.animalKind = kind
     return mesh
   }
 
@@ -534,6 +535,7 @@ export function createWildlifeKit(T) {
     const { g, mat } = getModel(kind)
     const mesh = new T.InstancedMesh(g, mat, placements.length)
     mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData.animalKind = kind
     const dummy = new T.Object3D(), tint = new C()
     placements.forEach(([x, y, z, rot = 0, sc = 1, shade = 1], i) => {
       dummy.position.set(x, y, z)
@@ -543,6 +545,7 @@ export function createWildlifeKit(T) {
       mesh.setMatrixAt(i, dummy.matrix)
       mesh.setColorAt(i, tint.setScalar(shade))
     })
+    mesh.computeBoundingSphere()
     parent.add(mesh)
     return mesh
   }

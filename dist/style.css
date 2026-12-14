@@ -26,6 +26,29 @@ h1 img{height:1.43em;width:1.35em}
 #info svg,#share svg{width:19px}
 #toast{position:absolute;top:calc(max(var(--margin),env(safe-area-inset-top)) + 54px);right:var(--pad);z-index:9;padding:10px 16px;border-radius:20px;font-size:.875rem;font-weight:700;color:#142d48;pointer-events:none;animation:toastIn .2s ease-out}
 @keyframes toastIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+#infoCard{position:absolute;top:calc(max(var(--margin),env(safe-area-inset-top)) + 56px);right:var(--pad);z-index:6;width:min(326px,calc(100vw - 28px));padding:15px 17px 16px;border-radius:22px;animation:cardIn .2s ease-out}
+@keyframes cardIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.cardHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cardCat{font-size:.76rem;font-weight:750;color:#176ba7;letter-spacing:-.01em}
+#cardClose{width:28px;height:28px;border-radius:50%;background:#dbe7f18c}
+#cardClose svg{width:16px;height:16px}
+#cardTitle{font-size:1.18rem;font-weight:810;margin:3px 0 7px;color:#142d48}
+#cardSpec{display:inline-flex;align-items:center;padding:4px 10px;border-radius:99px;background:#e5f0fa;color:#1c4f7c;font-size:.77rem;font-weight:700;letter-spacing:-.015em}
+#cardDesc{font-size:.855rem;line-height:1.52;color:#3d5166;margin:9px 0 12px}
+#cardActions{display:flex;flex-wrap:wrap;gap:7px}
+#cardActions button{flex:1 1 auto;min-height:37px;padding:0 12px;border-radius:12px;font-size:.855rem;font-weight:720;background:#e6eff7;color:#164a78;gap:6px}
+#cardActions button svg{width:17px;height:17px}
+#cardActions button.primary{background:#166baf;color:#fff}
+@media(hover:hover){
+ #cardClose:hover{background:#cde0f2}
+ #cardActions button:hover{background:#d4e7f8}
+ #cardActions button.primary:hover{background:#125a96}
+}
+.inside #infoCard{top:calc(max(var(--margin),env(safe-area-inset-top)) + 56px);right:var(--pad)}
+.coasterPOV #infoCard{display:none}
+@media(max-height:820px){
+ #infoCard{right:calc(var(--pad) + 62px)}
+}
 #expand svg,#sound svg{width:20px}
 nav,aside{position:absolute;top:48%;transform:translateY(-50%);display:flex;flex-direction:column}
 nav{left:var(--pad);gap:3px;padding:9px;border-radius:23px}
@@ -182,6 +205,7 @@ h1{position:relative;isolation:isolate}
  .circle,#info,#share{height:38px;width:38px;padding:0}
  #info svg,#share svg,#expand svg,#sound svg{width:18px}
  #toast{top:calc(max(var(--margin),env(safe-area-inset-top)) + 44px);font-size:.81rem;padding:8px 13px}
+ #infoCard{padding:13px 15px 14px;width:min(300px,calc(100vw - 24px));right:calc(var(--pad) + 50px);top:calc(max(var(--margin),env(safe-area-inset-top)) + 44px)}
  #north{width:44px;height:44px}
  aside{gap:9px;top:45%}
  .zoom button{height:39px;width:38px}
@@ -221,6 +245,8 @@ h1{position:relative;isolation:isolate}
  #more span:after{content:"더보기";font-size:clamp(10.8px,2.7vw,13.5px)}
  nav .rule{display:none}
  #views{left:50%;top:auto;bottom:calc(var(--bottom) + 185px);transform:translateX(-50%);max-height:calc(100dvh - var(--bottom) - 252px)}
+ #infoCard,.inside #infoCard{left:0;right:0;margin-inline:auto;top:auto;bottom:calc(var(--bottom) + 184px);width:calc(100% - 20px);max-width:400px}
+ .aquatic #infoCard{bottom:calc(var(--bottom) + 66px)}
  .foot{left:14px;right:auto;bottom:calc(var(--bottom) + 191px)}
  .foot a{display:block;left:44px;bottom:3px;right:auto;font-size:.66rem}
  aside{top:28%;gap:8px;right:12px}
@@ -236,4 +262,10 @@ h1{position:relative;isolation:isolate}
  #rooms button{flex:1 0 auto;min-width:66px;font-size:.78rem;padding:0 6px}
  .aquatic #rooms{bottom:var(--bottom)}
  #visitHint{top:calc(max(14px,env(safe-area-inset-top)) + 46px);font-size:.81rem}
+}
+@media(max-width:520px){
+ h1{font-size:1.06rem;gap:5px;white-space:nowrap}
+ .actions{gap:5px}
+ .circle,#info,#share{width:34px;height:34px}
+ #info svg,#share svg,#expand svg,#sound svg,#tune svg{width:16.5px}
 }

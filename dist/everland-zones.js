@@ -372,7 +372,15 @@ export function createZones(T, map, heightAt) {
   // =========================================================================
   // 4. ZOOTOPIA: Panda World & High-Detail Sculpted Wildlife in Safari/Lost Valley!
   // =========================================================================
-  const safariVehicles = [], snowTubes = []
+  const safariVehicles = [], snowTubes = [], animalMeshes = [], animalSpots = []
+  function addTrackedHerd(kind, cardKey, yOff, rad, placements) {
+    const m = wild.createHerd(group, kind, placements)
+    animalMeshes.push(m)
+    for (const [x, y, z, , sc = 1] of placements) {
+      animalSpots.push({ key: cardKey, x, y: y + yOff * sc, z, r: rad * sc })
+    }
+    return m
+  }
   const safariCurve = new T.CatmullRomCurve3(map.tracks.safari.map(([x, z]) => new V(x, heightAt(x, z), z)), true)
   {
     const px = -69, pz = -128, py = heightAt(px, pz)
@@ -384,8 +392,10 @@ export function createZones(T, map, heightAt) {
     welcomePanda.position.set(-74, heightAt(-74, -148), -148)
     welcomePanda.rotation.y = PI
     group.add(welcomePanda)
+    animalMeshes.push(welcomePanda)
+    animalSpots.push({ key: 'panda', x: -74, y: heightAt(-74, -148) + 2.1, z: -148, r: 2.8 })
 
-    wild.createHerd(group, 'pandaSit', [
+    addTrackedHerd('pandaSit', 'panda', 0.9, 1.8, [
       [-52, heightAt(-52, -124), -124, .6, 1.25, 1],
       [-48, heightAt(-48, -119), -119, -.4, 1.15, 1]
     ])
@@ -419,7 +429,7 @@ export function createZones(T, map, heightAt) {
     }
 
     // High-detail Hermite-lofted Safari & Lost Valley Wildlife Herds!
-    wild.createHerd(group, 'giraffe', [
+    addTrackedHerd('giraffe', 'giraffe', 2.4, 2.5, [
       [395, heightAt(395, 112), 112, .45, 1.25, 1],
       [404, heightAt(404, 119), 119, 1.25, 1.18, .98],
       [414, heightAt(414, 111), 111, -.75, 1.22, 1.02],
@@ -427,33 +437,33 @@ export function createZones(T, map, heightAt) {
       [388, heightAt(388, 126), 126, -.2, .86, 1],
       [434, heightAt(434, 103), 103, .9, 1.16, .99]
     ])
-    wild.createHerd(group, 'zebra', [
+    addTrackedHerd('zebra', 'zebra', 1.15, 1.8, [
       [408, heightAt(408, 136), 136, .6, 1.35, 1],
       [415, heightAt(415, 140), 140, .35, 1.28, 1],
       [419, heightAt(419, 134), 134, -.4, 1.22, .97],
       [402, heightAt(402, 142), 142, 1.1, 1.3, 1]
     ])
-    wild.createHerd(group, 'elephant', [
+    addTrackedHerd('elephant', 'elephant', 1.7, 2.4, [
       [456, max(heightAt(456, 152), -8.35), 152, .62, 1.25, 1],
       [465, max(heightAt(465, 158), -8.35), 158, -.42, 1.18, .97],
       [473, max(heightAt(473, 149), -8.35), 149, 1.5, 1.22, 1],
       [461, max(heightAt(461, 163), -8.35), 163, .15, .84, .95]
     ])
-    wild.createHerd(group, 'lionMale', [
+    addTrackedHerd('lionMale', 'lion', 0.95, 1.9, [
       [501, heightAt(501, 91) + 5.8, 91, -.6, 1.35, 1],
       [486, heightAt(486, 98), 98, .8, 1.28, .98]
     ])
-    wild.createHerd(group, 'lioness', [
+    addTrackedHerd('lioness', 'lion', 0.9, 1.85, [
       [505, heightAt(505, 94) + 5.2, 94, -.3, 1.28, 1],
       [490, heightAt(490, 103), 103, 1.2, 1.24, .98],
       [494, heightAt(494, 96), 96, -.8, 1.22, 1]
     ])
-    wild.createHerd(group, 'tiger', [
+    addTrackedHerd('tiger', 'tiger', 0.9, 1.9, [
       [373, heightAt(373, 166) + 4.4, 166, .4, 1.35, 1],
       [378, heightAt(378, 169) + 3.6, 169, -.5, 1.28, 1],
       [383, heightAt(383, 161), 161, 1.1, 1.25, .98]
     ])
-    wild.createHerd(group, 'rhino', [
+    addTrackedHerd('rhino', 'rhino', 1.1, 2.1, [
       [444, heightAt(444, 178), 178, -.5, 1.3, 1],
       [452, heightAt(452, 183), 183, -.2, 1.18, .96]
     ])
@@ -462,7 +472,7 @@ export function createZones(T, map, heightAt) {
       const fx = 438 + (i % 6) * 2.6, fz = 142 + Math.floor(i / 6) * 2.8
       flamingos.push([fx, max(heightAt(fx, fz), -8.55), fz, i * 1.7, 1.35, 1])
     }
-    wild.createHerd(group, 'flamingo', flamingos)
+    addTrackedHerd('flamingo', 'flamingo', 0.95, 1.5, flamingos)
 
     // 5 Detailed Amphibious Lost Valley & Safari Buses
     for (let i = 0; i < 5; i++) {
@@ -553,6 +563,8 @@ export function createZones(T, map, heightAt) {
   return {
     group,
     safariCurve,
+    animalMeshes,
+    animalSpots,
     setNight(n) { night.value = n },
     setSeason(s) {
       currentSeason = s
