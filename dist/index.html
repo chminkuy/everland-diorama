@@ -21,6 +21,7 @@
 <header>
  <h1><img src="./assets/logo.svg" alt="">에버랜드 · 계곡과 정원</h1>
  <div class="actions">
+ <button id="share" class="glass" aria-label="링크 복사" title="현재 장면 링크 복사" data-icon="link"><span>링크 복사</span></button>
  <button id="info" class="glass" aria-label="제작 기준" data-icon="info"><span>제작 기준</span></button>
  <button id="tune" class="glass circle" aria-controls="graphics" aria-expanded="false" aria-label="화면 설정" title="화면 설정" data-icon="tune"></button>
  <button id="expand" class="glass circle" aria-label="전체 화면" title="전체 화면" data-icon="expand"></button>
@@ -39,6 +40,7 @@
 <nav id="rooms" class="glass" hidden aria-label="관람 구역"></nav>
 <div id="visitHint" hidden><span></span></div>
 <div id="fade" hidden></div>
+<div id="toast" class="glass" role="status" aria-live="polite" hidden></div>
 <div id="rideBar" class="glass" hidden>
  <span id="rideStatus"></span>
  <button id="stopDrive" data-icon="pause">탑승 멈춤</button>

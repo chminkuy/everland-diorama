@@ -13,6 +13,7 @@ const icons={
  bench:'<path d="M4 6h16v6H4zM2 14h20v2H2zM5 16v4m14-4v4M7 4v2m10-2v2M4 9h16"/>',
  wheel:'<circle cx="12" cy="10" r="8"/><path d="M7 21l5-11 5 11M4 10h16M12 2v8M6 4l6 6 6-6m-12 17h12"/>',
  info:'<circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.4v.3" stroke-width="2.2"/>',
+ link:'<path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.2 4.72"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07l1.62-1.62"/>',
  question:'<path d="M6.7 7a5.25 5.25 0 0 1 10.5.4c0 4.6-5.2 4-5.2 7.6M12 20v.15" stroke-width="2.5"/>',
  expand:'<path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/>',
  collapse:'<path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/>',

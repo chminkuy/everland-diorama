@@ -173,7 +173,49 @@ function adaptive(now){
   applyFpsSample(fps,!initialProbeDone)
 }
 
+const VIEW_SLUGS=['overview','fourseasons','texpress','globalfair','safari','tulip','magictree','windmill','rosegarden','pandagate','fireworks','texpress-closeup','thunderfalls','columbus','amazon','spacewheel','skycruise']
+const SEASON_SLUGS=['spring','summer','fall','winter']
 let gondolaTour=false,gondolaStart=0,coasterPOV=false,skyline=true,animation=null,walk=false,walkStart=0,play=false,hour=14,season=0
+let lastViewSlug='overview',activeVisit='',applyingHash=false,hashTimer=0,lastPlaySync=0
+
+function formatHourParam(h){
+  const totalMin=clamp(Math.round(h*60),0,1440)
+  const hh=Math.floor(totalMin/60),mm=totalMin%60
+  return mm===0?String(hh):String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')
+}
+function parseHourParam(raw){
+  if(raw==null||raw==='')return null
+  const s=String(raw).trim()
+  if(/^\d{1,2}:\d{1,2}$/.test(s)){
+    const [hh,mm]=s.split(':').map(Number)
+    if(hh>=0&&hh<=24&&mm>=0&&mm<60)return clamp(hh+mm/60,0,24)
+    return null
+  }
+  const n=Number(s)
+  return Number.isFinite(n)?clamp(n,0,24):null
+}
+function currentViewSlug(){
+  if(activeVisit)return activeVisit
+  if(coasterPOV)return 'coaster'
+  if(gondolaTour)return 'gondola'
+  if(walk)return 'walk'
+  if(selected>=0&&VIEW_SLUGS[selected])return VIEW_SLUGS[selected]
+  return lastViewSlug||'overview'
+}
+function writeHashNow(){
+  clearTimeout(hashTimer);hashTimer=0
+  if(applyingHash)return
+  const next='#view='+currentViewSlug()+'&season='+(SEASON_SLUGS[season]||'spring')+'&t='+formatHourParam(hour)
+  if(location.hash!==next){
+    try{history.replaceState(null,'',next)}catch{}
+  }
+}
+function syncHash(immediate=false){
+  if(applyingHash)return
+  if(immediate){writeHashNow();return}
+  clearTimeout(hashTimer)
+  hashTimer=setTimeout(writeHashNow,180)
+}
 let orbit={x:-110,y:24,z:15,d:920,angle:-.62,tilt:.44}
 const aim=new T.Vector3()
 const occRay=new T.Raycaster(),occOrig=new T.Vector3(),occGoal=new T.Vector3(),occDir=new T.Vector3()
@@ -317,6 +359,7 @@ function updateRideBar(statusText=''){
 
 function mark(id){
   selected=id
+  if(id>=0&&VIEW_SLUGS[id])lastViewSlug=VIEW_SLUGS[id]
   $('#more').classList.toggle('active',id>=5)
   all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.view===id))
   $('#walk').setAttribute('aria-pressed',walk)
@@ -346,26 +389,34 @@ function fly(to,ms=1350){
   changed=true
 }
 
-function chooseSeason(i){
-  if(season===i)return
+function chooseSeason(i,sync=true){
+  if(season===i){if(sync)syncHash(true);return}
   season=i
   all('#season button').forEach((el,j)=>el.setAttribute('aria-pressed',i===j))
   terrain.season(i);env.season(i);zones.setSeason(i);festival.setSeason(i)
   walkway.setSeason(i);buildingDetails?.setSeason(i)
   renderer.shadowMap.needsUpdate=true
   changed=refresh=true
+  if(sync)syncHash(true)
 }
 
-function go(id){
+function go(id,opts={}){
+  const {instant=false,keepTime=false,keepSeason=false,sync=true}=opts
   if(visit.place)visit.leave()
   if(coasterPOV)stopCoasterPOV()
   gondolaTour=false;closePanels()
-  if(id===10){playback(false);setHour(21)}
-  if(id===5)chooseSeason(0)
-  if(id===8)chooseSeason(1)
+  if(id===10&&!keepTime){playback(false,false);setHour(21,false)}
+  if(id===5&&!keepSeason)chooseSeason(0,false)
+  if(id===8&&!keepSeason)chooseSeason(1,false)
   skyline=id===0
   walk=false;mark(id)
-  fly(view(id),id>=11?1050:1420)
+  const target=view(id)
+  if(instant){
+    animation=null;orbit=target;changed=refresh=true
+  }else{
+    fly(target,id>=11?1050:1420)
+  }
+  if(sync)syncHash(true)
 }
 
 function stroll(sec){
@@ -379,46 +430,64 @@ function stroll(sec){
 
 all('[data-view]').forEach(b=>b.onclick=()=>go(+b.dataset.view))
 
-$('#walk').onclick=()=>{
+function startWalk(instant=false,sync=true){
   if(visit.place)visit.leave()
   if(coasterPOV)stopCoasterPOV()
   closePanels()
-  if(walk){manual();return}
-  gondolaTour=skyline=false;walk=true;mark(-1)
-  fly(stroll(0),1650)
-  walkStart=t+animation.ms*.001
-}
-
-$('#drive').onclick=()=>{
-  if(visit.place)visit.leave()
-  if(coasterPOV)stopCoasterPOV()
-  closePanels()
-  gondolaTour=true;walk=skyline=false;mark(-1)
-  fly(attractionPark.getSkyCruiseOrbit(0),1550)
-  gondolaStart=t+1.55
-}
-
-$('#coaster').onclick=()=>{
-  if(visit.place)visit.leave()
-  closePanels()
-  if(coasterPOV){
-    stopCoasterPOV()
-    go(2)
-    return
+  gondolaTour=skyline=false;walk=true;lastViewSlug='walk';mark(-1)
+  if(instant){
+    animation=null;orbit=stroll(0);walkStart=t;changed=refresh=true
+  }else{
+    fly(stroll(0),1650)
+    walkStart=t+animation.ms*.001
   }
+  if(sync)syncHash(true)
+}
+function startGondola(instant=false,sync=true){
+  if(visit.place)visit.leave()
+  if(coasterPOV)stopCoasterPOV()
+  closePanels()
+  gondolaTour=true;walk=skyline=false;lastViewSlug='gondola';mark(-1)
+  if(instant){
+    animation=null;orbit=attractionPark.getSkyCruiseOrbit(0);gondolaStart=t;changed=refresh=true
+  }else{
+    fly(attractionPark.getSkyCruiseOrbit(0),1550)
+    gondolaStart=t+1.55
+  }
+  if(sync)syncHash(true)
+}
+function startCoasterPOV(sync=true){
+  if(visit.place)visit.leave()
+  closePanels()
   animation=null;walk=gondolaTour=skyline=false
-  coasterPOV=true;selected=-1
+  coasterPOV=true;selected=-1;lastViewSlug='coaster'
   all('[data-view]').forEach(b=>b.setAttribute('aria-pressed','false'))
   $('#walk').setAttribute('aria-pressed','false')
   $('#walk span').textContent='가든 산책';icon($('#walk'),'walk')
   resize()
   updateRideBar('티익스프레스 1인칭 탑승 중')
   changed=true
+  if(sync)syncHash(true)
+}
+
+$('#walk').onclick=()=>{
+  if(walk){closePanels();manual();syncHash(true);return}
+  startWalk(false,true)
+}
+
+$('#drive').onclick=()=>startGondola(false,true)
+
+$('#coaster').onclick=()=>{
+  if(coasterPOV){
+    closePanels();stopCoasterPOV();go(2)
+    return
+  }
+  startCoasterPOV(true)
 }
 
 $('#stopDrive').onclick=()=>{
   if(coasterPOV){stopCoasterPOV();go(2)}
-  else manual()
+  else{manual();syncHash(true)}
 }
 
 const ray=new T.Raycaster()
@@ -588,7 +657,7 @@ $('#pins').onclick=()=>{
   $('#pins').setAttribute('aria-pressed',!$('#labels').hidden)
 }
 
-function setHour(h){
+function setHour(h,sync=false,immediate=false){
   hour=h
   const {night}=env.setTime(h)
   terrain.night.value=night
@@ -607,19 +676,52 @@ function setHour(h){
   const clock=$('.clock'),symbol=night>.45?'moon':'sun'
   if(clock.dataset.icon!==symbol){clock.dataset.icon=symbol;icon(clock,symbol)}
   changed=refresh=true
+  if(sync)syncHash(immediate)
 }
 
-function playback(state){
+function playback(state,sync=true){
   play=state
   const btn=$('#play')
   btn.setAttribute('aria-pressed',play)
   btn.title=play?'타임랩스 일시정지':'타임랩스 재생'
   btn.setAttribute('aria-label',btn.title)
   icon(btn,play?'pause':'play')
+  if(!play&&sync)syncHash(true)
 }
 $('#play').onclick=()=>playback(!play)
-$('#hour').oninput=e=>{playback(false);setHour(+e.target.value/60)}
+$('#hour').oninput=e=>{playback(false,false);setHour(+e.target.value/60,true,false)}
+$('#hour').onchange=()=>syncHash(true)
 all('#season button').forEach((b,i)=>b.onclick=()=>chooseSeason(i))
+
+let toastTimer=0
+function showToast(msg){
+  const el=$('#toast')
+  if(!el)return
+  clearTimeout(toastTimer)
+  el.textContent=msg
+  el.hidden=false
+  el.getAnimations?.().forEach(a=>{a.currentTime=0;a.play()})
+  toastTimer=setTimeout(()=>{el.hidden=true},2300)
+}
+async function copyText(text){
+  try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true}
+  }catch{}
+  const ta=document.createElement('textarea')
+  ta.value=text;ta.setAttribute('readonly','')
+  ta.style.cssText='position:fixed;opacity:0;pointer-events:none;left:-9999px'
+  document.body.append(ta);ta.select()
+  let ok=false
+  try{ok=document.execCommand('copy')}catch{}
+  ta.remove()
+  return ok
+}
+$('#share').onclick=async()=>{
+  closePanels()
+  writeHashNow()
+  await copyText(location.href)
+  showToast('현재 장면 링크를 복사했습니다')
+}
 
 const dlg=$('#modal')
 for(const id of ['info','help'])$('#'+id).onclick=()=>{
@@ -644,24 +746,90 @@ if(document.fullscreenEnabled){
 let savedPark
 const visit=visits({
   camera,canvas,close:closePanels,
-  start(){
+  start(which){
     if(coasterPOV)stopCoasterPOV()
-    savedPark={orbit:{...orbit},selected:animation?-1:selected,skyline,playing:play}
+    savedPark={orbit:{...orbit},selected:animation?-1:selected,skyline,playing:play,slug:lastViewSlug}
+    activeVisit=which==='panda'?'panda':'lostvalley'
+    lastViewSlug=activeVisit
     manual();pointers.clear();tap=null
-    playback(false)
+    playback(false,false)
     renderer.shadowMap.needsUpdate=true;refresh=changed=true
+    syncHash(true)
   },
   end(){
+    activeVisit=''
     orbit={...savedPark.orbit};skyline=savedPark.skyline
-    mark(savedPark.selected);playback(savedPark.playing)
+    lastViewSlug=savedPark.slug||(savedPark.selected>=0?VIEW_SLUGS[savedPark.selected]:'overview')
+    mark(savedPark.selected);playback(savedPark.playing,false)
     camera.far=12000;camera.up.set(0,1,0);camera.rotation.order='XYZ';resize()
     orbit={...savedPark.orbit};renderer.shadowMap.needsUpdate=true
     changed=true
+    syncHash(true)
   }
 })
 
+function parseHashState(rawHash=location.hash){
+  const clean=String(rawHash||'').replace(/^#\??/,'').trim()
+  if(!clean)return null
+  const params=new URLSearchParams(clean)
+  const vRaw=params.get('view')?.trim().toLowerCase()||''
+  const sRaw=params.get('season')?.trim().toLowerCase()||''
+  const tRaw=params.get('t')
+  let parsedSeason=null
+  if(sRaw){
+    const sAlias=sRaw==='autumn'?'fall':sRaw
+    const sIdx=SEASON_SLUGS.indexOf(sAlias)
+    if(sIdx>=0)parsedSeason=sIdx
+    else if(/^[0-3]$/.test(sAlias))parsedSeason=+sAlias
+  }
+  const parsedHour=parseHourParam(tRaw)
+  let parsedView=null
+  if(vRaw){
+    if(['walk','gondola','coaster','panda','lostvalley'].includes(vRaw))parsedView=vRaw
+    else if(vRaw==='texpress')parsedView=2
+    else{
+      const idx=VIEW_SLUGS.indexOf(vRaw)
+      if(idx>=0)parsedView=idx
+      else if(/^\d+$/.test(vRaw)&&+vRaw>=0&&+vRaw<VIEW_SLUGS.length)parsedView=+vRaw
+    }
+  }
+  if(parsedView===null&&parsedSeason===null&&parsedHour===null)return null
+  return {view:parsedView,season:parsedSeason,hour:parsedHour}
+}
+
+function applyHash(instant=false){
+  const parsed=parseHashState(location.hash)
+  if(!parsed)return false
+  applyingHash=true
+  try{
+    if(parsed.season!==null)chooseSeason(parsed.season,false)
+    if(parsed.hour!==null){playback(false,false);setHour(parsed.hour,false)}
+    if(parsed.view!==null){
+      if(typeof parsed.view==='number'){
+        go(parsed.view,{instant,keepTime:parsed.hour!==null,keepSeason:parsed.season!==null,sync:false})
+      }else if(parsed.view==='walk'){
+        startWalk(instant,false)
+      }else if(parsed.view==='gondola'){
+        startGondola(instant,false)
+      }else if(parsed.view==='coaster'){
+        startCoasterPOV(false)
+      }else if(parsed.view==='panda'){
+        lastViewSlug='panda';visit.enter('panda')
+      }else if(parsed.view==='lostvalley'){
+        lastViewSlug='lostvalley';visit.enter('safari')
+      }
+    }
+  }finally{
+    applyingHash=false
+  }
+  writeHashNow()
+  return true
+}
+
 window.addEventListener('resize',resize)
+window.addEventListener('hashchange',()=>applyHash(false))
 orbit=view(0);resize();setHour(14)
+if(location.hash)applyHash(true)
 
 let last=0,lightTime=0
 function animate(now){
@@ -672,6 +840,7 @@ function animate(now){
   t+=previousTime?clamp((now-previousTime)*.001,0,.1):0;previousTime=now
   if(play&&now-lightTime>=55){
     setHour((hour+min(140,now-lightTime)*.00054)%24);lightTime=now
+    if(now-lastPlaySync>=1200){writeHashNow();lastPlaySync=now}
   }else if(!play)lightTime=now
 
   if(animation){
@@ -774,9 +943,13 @@ window.__diorama={
     return out
   },
   setOrbit(o){manual();Object.assign(orbit,o);changed=true},
+  applyHash,
+  parseHashState,
+  currentViewSlug,
   getState(){
     return {
       mobile,mode,quality,lowPowerScale,lastFps,W,H,
+      selected,season,hour,hash:location.hash,viewSlug:currentViewSlug(),
       canvasW:canvas.width,canvasH:canvas.height,
       pixelRatio:renderer.getPixelRatio(),
       orbit:{...orbit},
