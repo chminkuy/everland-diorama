@@ -114,16 +114,16 @@ export function createZones(T, map, heightAt) {
     b.tube(gold, gx, gy + 17.6, gz, .22, 3.2, .05, 8, .6)
     b.ball(amber, gx, gy + 19.3, gz, .42, 2.2)
 
-    for (const [dx, dz, col, r] of [[28, -252, teal, 5.6], [36, -228, gold, 4.2], [-44, -268, royal, 5.4], [-52, -238, terracotta, 4.4]]) {
-      const y = heightAt(dx, dz) + 11.5
-      b.tube(cream, dx, y, dz, r * .88, 5.5, r * .84, 14, -1)
-      b.ball(col, dx, y + 3.8, dz, r, 0, r * .82, r, true)
-      b.tube(gold, dx, y + 3.8 + r * .95, dz, .2, 2.8, .04, 8)
-      b.ball(amber, dx, y + 5.2 + r * .95, dz, .35, 2.1)
+    for (const [dx, dz, col, r] of [[28, -252, teal, 5.1], [17, -242, gold, 3.9], [-44, -268, royal, 5.0], [-52, -245, terracotta, 4.0]]) {
+      const y = heightAt(dx, dz) + 6.4
+      b.tube(cream, dx, y, dz, r * .88, 6.2, r * .84, 14, -1)
+      b.ball(col, dx, y + 3.9, dz, r, 0, r * .82, r, true)
+      b.tube(gold, dx, y + 3.9 + r * .95, dz, .2, 2.6, .04, 8)
+      b.ball(amber, dx, y + 5.1 + r * .95, dz, .33, 2.1)
       for (let k = 0; k < 12; k++) {
         const a = k * tau / 12
-        b.ball(amber, dx + sin(a) * r * .92, y + 2.4, dz + cos(a) * r * .92, .18, 1.9)
-        trim.box(ivory, dx + sin(a) * r * .86, y + .6, dz + cos(a) * r * .86, .35, 2.4, .22, a)
+        b.ball(amber, dx + sin(a) * r * .92, y + 2.5, dz + cos(a) * r * .92, .17, 1.9)
+        trim.box(ivory, dx + sin(a) * r * .86, y + .9, dz + cos(a) * r * .86, .32, 2.2, .22, a)
       }
     }
   }
@@ -376,12 +376,13 @@ export function createZones(T, map, heightAt) {
   const safariCurve = new T.CatmullRomCurve3(map.tracks.safari.map(([x, z]) => new V(x, heightAt(x, z), z)), true)
   {
     const px = -69, pz = -128, py = heightAt(px, pz)
-    b.tube(0x74a957, px, py + 11.8, pz, 18.5, 1.6, 15.2, 24, -1)
-    b.ball(0xdff2f9, px, py + 12.8, pz, 11.5, .25, 3.2, 9.5, true)
+    b.tube(0x74a957, px, py + 7.5, pz, 18.5, 1.4, 15.2, 24, -1)
+    b.ball(0xdff2f9, px, py + 8.4, pz, 11.5, .25, 2.8, 9.5, true)
 
     // High-resolution Lofted Welcome Giant Panda & Outdoor Garden Pandas!
     const welcomePanda = wild.createSingle('pandaSit', 2.45)
     welcomePanda.position.set(-74, heightAt(-74, -148), -148)
+    welcomePanda.rotation.y = PI
     group.add(welcomePanda)
 
     wild.createHerd(group, 'pandaSit', [

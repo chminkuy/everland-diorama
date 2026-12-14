@@ -15,45 +15,67 @@ export function createFacades(T, scene, map, heightAt) {
 
   const footprints = prepareBuildings(map)
   const cellSize = 80, grid = new Map(), cellKey = (i, j) => i * 1000 + j
-  for (let id = 0; id < footprints.length; id++) {
-    const [h, zone, poly] = footprints[id]
-    if (h < 3.6 || poly.length < 3) continue
-    let cx = 0, cz = 0, r = 0, area = 0, span = 0
-    poly.forEach(([a, b], i) => {
-      cx += a / poly.length; cz += b / poly.length
-      const [c, d] = poly[(i + 1) % poly.length]
-      area += a * d - b * c
-      span = max(span, hypot(c - a, d - b))
-    })
-    if (abs(area) < 28 || span < 4.5) continue
-    for (const [a, b] of poly) r = max(r, hypot(a - cx, b - cz))
-    const baseY = heightAt(cx, cz)
-    const cell = cellKey(floor(cx / cellSize), floor(cz / cellSize))
+  for (const b of footprints) {
+    if (b.area < 26 || b.span < 4.5) continue
+    const baseY = heightAt(b.cx, b.cz)
+    const cell = cellKey(floor(b.cx / cellSize), floor(b.cz / cellSize))
     if (!grid.has(cell)) grid.set(cell, [])
     grid.get(cell).push({
-      id, h, zone, baseY, topY: baseY + h,
-      p: area < 0 ? poly.slice().reverse() : poly,
-      x: cx, z: cz, r, span
+      id: b.id, h: b.h, maxH: b.maxH, zone: b.zone, baseY, topY: baseY + b.maxH,
+      p: b.p, edges: b.edges, x: b.cx, z: b.cz, r: b.r, span: b.span, seed: b.seed
     })
   }
 
-  // Zone-matched Korean theme-park shop & restaurant signs (tiles 0..19)
+  // 32 Zone-matched Korean theme-park shop, café, bakery & attraction signs (tiles 0..31)
+  // Format: [name, bg, fg, borderOrAccent, boardStyle(0..4)]
+  const zoneSignRanges = [[0, 7], [7, 6], [13, 6], [19, 7], [26, 6]]
   const shops = [
-    // Zone 0: Global Fair
-    ['그랜드 엠포리엄', '#1c4768', '#fbe9c2'], ['라시언 메모리엄', '#682b39', '#fff3d6'],
-    ['오리엔탈 티하우스', '#1d5b54', '#f9efd8'], ['빅토리아 부티크', '#363259', '#ffe8c8'],
-    // Zone 1: American Adventure
-    ['버거카페 아메리카', '#9b2f28', '#fff5df'], ['루트66 다이너', '#1f3f66', '#ffd96a'],
-    ['콜럼버스 기프트', '#5c3c28', '#f9ead2'], ['뉴욕 센트럴 스낵', '#2b3542', '#ffdf88'],
-    // Zone 2: Magic Land
-    ['매직 캔디샵', '#8f335c', '#fff2f7'], ['이솝 빌리지 마켓', '#2c6858', '#fff8e2'],
-    ['피터팬 토이샵', '#26538c', '#ffe885'], ['동화 베이커리', '#7c4836', '#fff2dc'],
-    // Zone 3: European Adventure
-    ['홀랜드 비어 가든', '#204e3b', '#f8e6bd'], ['로즈 베이커리', '#8c2d46', '#fff2f5'],
-    ['쿠치나 마리오', '#7a3326', '#fff3db'], ['알파인 브로이', '#2c4462', '#f7e9cb'],
-    // Zone 4: Zootopia
-    ['바오 하우스', '#1c5739', '#efffe8'], ['로스트밸리 상점', '#5e4226', '#fbe8c4'],
-    ['아마존 스낵', '#2e5e36', '#ffe999'], ['사파리 기프트', '#6b4726', '#fff3d8']
+    // Zone 0: Global Fair (0..6)
+    ['그랜드 엠포리엄', '#1c4768', '#fbe9c2', '#e5be6b', 0],
+    ['라시언 메모리엄', '#682b39', '#fff3d6', '#eab965', 1],
+    ['오리엔탈 티하우스', '#1d5b54', '#f9efd8', '#d9a94e', 2],
+    ['빅토리아 부티크', '#f6efe2', '#33284a', '#9c7844', 3],
+    ['포롱포롱 캔디숍', '#8c3758', '#fff4f8', '#ffd37a', 1],
+    ['글로벌 사진관', '#2c3d55', '#f5e7cb', '#cfa258', 0],
+    ['벨에포크 카페', '#efe3cc', '#4f2f24', '#8f5d3c', 3],
+    // Zone 1: American Adventure (7..12)
+    ['버거카페 아메리카', '#9b2f28', '#fff5df', '#ffd15c', 4],
+    ['루트66 다이너', '#1f3f66', '#ffd96a', '#f25c48', 4],
+    ['콜럼버스 기프트', '#5c3c28', '#f9ead2', '#d4a15a', 2],
+    ['뉴욕 센트럴 스낵', '#2b3542', '#ffdf88', '#e5e0d5', 1],
+    ['락스빌 레코드샵', '#752a38', '#fff0d4', '#58c4c6', 4],
+    ['골드러시 바비큐', '#4e3324', '#ffe5a3', '#c76d3a', 2],
+    // Zone 2: Magic Land (13..18)
+    ['매직 캔디샵', '#8f335c', '#fff2f7', '#ffcf6e', 1],
+    ['이솝 빌리지 마켓', '#2c6858', '#fff8e2', '#e0b354', 2],
+    ['피터팬 토이샵', '#26538c', '#ffe885', '#f5f0e6', 0],
+    ['동화 마을 베이커리', '#fbf0dc', '#6b3b2a', '#c97b4b', 3],
+    ['우주관람차 스낵', '#3b3c6e', '#ffe999', '#ff7e79', 4],
+    ['요정의 화원', '#3f6e52', '#fff7e8', '#f2a6be', 1],
+    // Zone 3: European Adventure (19..25)
+    ['홀랜드 비어 가든', '#204e3b', '#f8e6bd', '#d9a443', 0],
+    ['로즈 가든 베이커리', '#8c2d46', '#fff2f5', '#f0c478', 1],
+    ['쿠치나 마리오', '#7a3326', '#fff3db', '#4a7c59', 2],
+    ['알파인 브로이', '#2c4462', '#f7e9cb', '#d6a856', 0],
+    ['스트라스부르 초콜릿', '#4a2e26', '#fbe8cc', '#d8a25e', 3],
+    ['포시즌스 플라워샵', '#f4ece0', '#27543e', '#d6687e', 3],
+    ['풍차 마을 와플', '#9e472a', '#fff5e0', '#f0be59', 2],
+    // Zone 4: Zootopia (26..31)
+    ['판다월드 바오하우스', '#1c5739', '#efffe8', '#a8d97c', 2],
+    ['로스트밸리 탐험상점', '#5e4226', '#fbe8c4', '#c9934b', 2],
+    ['아마존 리버 스낵', '#2e5e36', '#ffe999', '#d4843e', 4],
+    ['사파리 베이스캠프', '#6b4726', '#fff3d8', '#dfc08a', 0],
+    ['주토피아 주스바', '#c96428', '#fff8e4', '#5ca84e', 4],
+    ['정글 캠프 기프트', '#3d4f2f', '#f7ebd2', '#cfa052', 2]
+  ]
+
+  // 5 distinct shutter palettes (tiles 48..52)
+  const shutterColors = [
+    ['#2d624c', '#1c4232', '#e8decb'], // Forest green
+    ['#7c342b', '#521f19', '#efe2cf'], // Burgundy terracotta
+    ['#2d4e73', '#1c334d', '#eae4d7'], // Slate navy
+    ['#6b4c35', '#473020', '#e5d4bc'], // Walnut timber
+    ['#d8c3a5', '#9e876a', '#f7f1e6']  // Sandstone cream
   ]
 
   // 1024x1024 Atlas: 4 cols x 16 rows (each tile 256x64)
@@ -73,51 +95,107 @@ export function createFacades(T, scene, map, heightAt) {
   for (let id = 0; id < 64; id++) {
     ctx.save()
     ctx.translate((id % 4) * 256, floor(id / 4) * 64)
-    if (id < 20) {
-      // Framed gold-bordered theme park signboard
-      const [name, bg, fg] = shops[id]
+    if (id < 32) {
+      // 5 distinct signboard styles & frame proportions
+      const [name, bg, fg, acc, st] = shops[id]
       rect(0, 0, 256, 64, bg)
-      ctx.strokeStyle = '#e5be6b'; ctx.lineWidth = 4; ctx.strokeRect(5, 5, 246, 54)
-      drawText(name, 128, 33, 36, fg, 224)
-    } else if (id < 36) {
-      // Warm illuminated souvenir & café interior behind glass panes!
-      const b = id - 20
+      if (st === 0) {
+        // Classic gold-filigree plaque with corner studs
+        ctx.strokeStyle = acc; ctx.lineWidth = 4; ctx.strokeRect(5, 5, 246, 54)
+        for (const [cx, cy] of [[11, 11], [245, 11], [11, 53], [245, 53]]) circle(cx, cy, 3.2, acc)
+        drawText(name, 128, 33, 33, fg, 218)
+      } else if (st === 1) {
+        // Double-pinstripe Victorian / Boutique ribbon frame
+        ctx.strokeStyle = acc; ctx.lineWidth = 3; ctx.strokeRect(4, 4, 248, 56)
+        ctx.lineWidth = 1.5; ctx.strokeRect(10, 10, 236, 44)
+        circle(18, 32, 3.5, acc); circle(238, 32, 3.5, acc)
+        drawText(name, 128, 33, 31, fg, 198)
+      } else if (st === 2) {
+        // Rustic carved timber plank sign with end bands
+        rect(0, 0, 14, 64, acc); rect(242, 0, 14, 64, acc)
+        rect(14, 4, 228, 3, acc); rect(14, 57, 228, 3, acc)
+        drawText(name, 128, 33, 32, fg, 206)
+      } else if (st === 3) {
+        // Light parchment café board with dark inner border
+        rect(4, 4, 248, 56, bg)
+        ctx.strokeStyle = acc; ctx.lineWidth = 4.5; ctx.strokeRect(6, 6, 244, 52)
+        rect(14, 14, 228, 2, acc)
+        drawText(name, 128, 35, 31, fg, 212)
+      } else {
+        // Marquee / Diner two-tone header badge sign
+        rect(0, 0, 256, 11, acc); rect(0, 53, 256, 11, acc)
+        for (let d = 14; d < 248; d += 22) { circle(d, 5.5, 2.3, '#fff9d6'); circle(d, 58.5, 2.3, '#fff9d6') }
+        drawText(name, 128, 33, 31, fg, 224)
+      }
+    } else if (id < 48) {
+      // 16 Varied warm illuminated souvenir, bakery, flower & café window interiors!
+      const b = id - 32
+      const themes = [
+        ['#362722', '#9b6e46', '#2d211d'],
+        ['#2c3340', '#7e6a56', '#232830'],
+        ['#3d2428', '#a66b56', '#2b191c'],
+        ['#26382e', '#7e8c62', '#1d2b23']
+      ][b & 3]
       const grad = ctx.createLinearGradient(0, 0, 0, 64)
-      grad.addColorStop(0, '#362722'); grad.addColorStop(.75, '#9b6e46'); grad.addColorStop(1, '#2d211d')
+      grad.addColorStop(0, themes[0]); grad.addColorStop(.74, themes[1]); grad.addColorStop(1, themes[2])
       rect(0, 0, 256, 64, grad)
-      for (let k = 0; k < 5; k++) {
-        const x = k * 48 + 24
-        // Warm chandelier / pendant bulb
-        rect(x, 0, 1.5, 9, '#2a1f1a'); circle(x, 11, 4.2, '#fff3b8')
-        // Display shelves with plush toys, pastries & gift boxes
+      const cols = 3 + (b % 3) // 3, 4, or 5 pane rhythm!
+      const step = 256 / cols
+      for (let k = 0; k < cols; k++) {
+        const x = (k + .5) * step
+        rect(x - .7, 0, 1.5, 9, '#2a1f1a'); circle(x, 11, 4.0, '#fff3b8')
         for (let sh = 0; sh < 2; sh++) {
           const sy = 29 + sh * 15
-          rect(x - 17, sy + 7, 34, 2.5, '#dfc092')
-          for (let item = 0; item < 5; item++) {
-            const ix = x - 14 + item * 6.8
-            const col = ['#f7f5f0', '#f07894', '#ffd25a', '#6ec49c', '#74b6e8'][(b + item + sh) % 5]
-            circle(ix, sy + 3.5, 3.2, col)
+          rect(x - step * .36, sy + 7, step * .72, 2.5, '#dfc092')
+          const items = 3 + (b % 3)
+          for (let item = 0; item < items; item++) {
+            const ix = x - step * .28 + item * (step * .56 / max(1, items - 1))
+            const col = ['#f7f5f0', '#f07894', '#ffd25a', '#6ec49c', '#74b6e8', '#e58c52'][(b + item + sh) % 6]
+            if ((b + sh) % 2 === 0) circle(ix, sy + 3.5, 3.2, col)
+            else rect(ix - 2.6, sy + .5, 5.2, 6, col)
           }
         }
       }
-      // Subtle glass tint, diagonal reflection & timber mullions
-      rect(0, 8, 256, 56, 'rgba(56,116,148,0.18)')
-      ctx.fillStyle = 'rgba(235,250,255,0.22)'
+      rect(0, 8, 256, 56, 'rgba(56,116,148,0.16)')
+      ctx.fillStyle = 'rgba(235,250,255,0.20)'
       ctx.beginPath()
-      ctx.moveTo(26 + b * 7, 0); ctx.lineTo(68 + b * 7, 0); ctx.lineTo(34 + b * 7, 64); ctx.lineTo(b * 7 - 8, 64)
+      ctx.moveTo(20 + b * 8, 0); ctx.lineTo(58 + b * 8, 0); ctx.lineTo(26 + b * 8, 64); ctx.lineTo(b * 8 - 10, 64)
       ctx.fill()
-      for (let x = 0; x <= 256; x += 51) rect(x, 0, 3.5, 64, '#3a2b22')
-    } else if (id === 52) {
-      // Wrought-iron balcony railing with scrollwork
-      rect(0, 0, 256, 64, '#455462')
-      rect(0, 48, 256, 16, '#d9cfc0')
-      for (let j = 0; j < 20; j++) rect(4 + j * 12.6, 4, 2.4, 44, '#f4efe6')
-      rect(0, 3, 256, 5, '#faf5ea')
+      const mullionCol = b % 3 === 0 ? '#f0e8d8' : '#3a2b22'
+      for (let k = 0; k <= cols; k++) rect(min(252.5, k * step), 0, 3.4, 64, mullionCol)
+    } else if (id < 53) {
+      // 5 Distinct Louvered Wooden Shutter Palettes (tiles 48..52)
+      const [base, slat, trimC] = shutterColors[id - 48]
+      rect(0, 0, 256, 64, base)
+      for (let y = 6; y < 58; y += 6) rect(14, y, 228, 2.6, slat)
+      ctx.strokeStyle = trimC; ctx.lineWidth = 5; ctx.strokeRect(6, 4, 244, 56)
     } else if (id === 53) {
-      // Louvered wooden window shutter
-      rect(0, 0, 256, 64, '#2d624c')
-      for (let y = 6; y < 58; y += 6) rect(14, y, 228, 2.6, '#1c4232')
-      ctx.strokeStyle = '#e8decb'; ctx.lineWidth = 5; ctx.strokeRect(6, 4, 244, 56)
+      // Style 0: Dark wrought-iron scrollwork balcony railing
+      rect(0, 0, 256, 64, '#5a6875')
+      rect(0, 49, 256, 15, '#d9cfc0')
+      for (let j = 0; j < 20; j++) rect(5 + j * 12.6, 5, 2.8, 44, '#242f3a')
+      rect(0, 3, 256, 5, '#1d2630')
+    } else if (id === 54) {
+      // Style 1: Crisp white Victorian baluster railing
+      rect(0, 0, 256, 64, '#667582')
+      rect(0, 48, 256, 16, '#e8dfd0')
+      for (let j = 0; j < 16; j++) rect(6 + j * 15.8, 6, 4.6, 42, '#faf5ea')
+      rect(0, 3, 256, 6, '#ffffff')
+    } else if (id === 55) {
+      // Style 2: Warm Alpine carved timber chalet balcony railing
+      rect(0, 0, 256, 64, '#523b2c')
+      rect(0, 48, 256, 16, '#c7a47e')
+      for (let j = 0; j < 14; j++) rect(6 + j * 18, 6, 7.5, 42, '#8c5d3c')
+      rect(0, 3, 256, 6, '#6e472d')
+    } else if (id < 60) {
+      // Tiles 56..59: Decorative vintage festival poster / mural plaques for blind bays
+      const pIdx = id - 56
+      const pBg = ['#fbf2df', '#e8f1f5', '#faece8', '#eef5e8'][pIdx]
+      const pAcc = ['#c94b3b', '#2b6694', '#8f385a', '#3b7854'][pIdx]
+      rect(0, 0, 256, 64, '#4e392b')
+      rect(8, 5, 240, 54, pBg)
+      rect(16, 10, 224, 12, pAcc)
+      circle(68, 38, 13, pAcc); circle(128, 38, 13, '#e8a938'); circle(188, 38, 13, '#4c9678')
     }
     ctx.restore()
   }
@@ -154,7 +232,7 @@ export function createFacades(T, scene, map, heightAt) {
     `)
   }
 
-  const CAP = 7600
+  const CAP = 9600
   function makePool(geometry, capacity) {
     const m = new T.InstancedMesh(geometry, material, capacity)
     geometry.setAttribute('detail', new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage))
@@ -167,13 +245,24 @@ export function createFacades(T, scene, map, heightAt) {
   }
 
   const blocks = makePool(new T.BoxGeometry(), CAP)
-  const rounds = makePool(new T.CylinderGeometry(.5, .5, 1, 10), 520)
-  const bushes = makePool(new T.IcosahedronGeometry(.5, 0), 820)
+  const rounds = makePool(new T.CylinderGeometry(.5, .5, 1, 10), 640)
+  const bushes = makePool(new T.IcosahedronGeometry(.5, 0), 1200)
   const pools = [blocks, rounds, bushes]
 
   const timber = 0x5c3e2b, ivory = 0xf7f2e6, stone = 0xe5dac7, brass = 0xd9a84e, brick = 0xa84f3b, iron = 0x323f4b
-  const awningPalette = [0xc43b3b, 0x246b56, 0x26598f, 0xd47a2a, 0x8f3458]
+  // 12 varied awning palettes: [primaryColor, secondaryStripeOrTrimColor]
+  const awningPalettes = [
+    [0xc43b3b, 0xfaf3e6], [0x246b56, 0xf7f1df], [0x26598f, 0xf2f6fb], [0xd47a2a, 0xfff5e0],
+    [0x8f3458, 0xfff0f5], [0x6e4730, 0xf5ead4], [0x2f7d78, 0xfaf4dc], [0xa84a32, 0xf5e2c4],
+    [0x3c4d6e, 0xf7e6b5], [0x58733c, 0xf6f2e4], [0xb87b28, 0xfff8e8], [0x7a3b2e, 0xeed9b8]
+  ]
+  const doorColors = [0x3a5246, 0x6b3a2c, 0x2c4663, 0x5a4232, 0x7a3238]
   const flowerPalette = [0xf24679, 0xffc636, 0xe84258, 0xa25ee8]
+  function mixHash(s) {
+    let x = Math.imul(s ^ 0x9e3779b9, 1664525) + 1013904223 >>> 0
+    x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b) >>> 0
+    return (x ^ (x >>> 13)) >>> 0
+  }
   const color = new T.Color(), colors = new Map(), matrix = new T.Matrix4()
   const target = new T.Vector3(), last = new T.Vector3(1e6, 0, 0), lastDir = new T.Vector3(), lastAim = new T.Vector3(1e6, 0, 0)
   let baseX = 0, baseY = 0, baseZ = 0, xx = 0, xz = 1, nx = 1, nz = 0
@@ -250,151 +339,217 @@ export function createFacades(T, scene, map, heightAt) {
     add(flowerPalette[(seed + 1) & 3], u + sz * .24, y + .76, v - .05, sz * .52, sz * .52, sz * .52, -1, .15, bushes)
   }
 
-  function addRoofTrim(row, sides, rich) {
+  function addRoofTrim(row, visibleEdges, rich) {
     const { x, z, h, id, baseY: bY } = row
-    // Parapet cornice coping + storybook brick chimneys with terracotta pots!
-    for (const edge of sides) {
-      const { a, b, dx, dz, l } = edge
-      frame(a, bY, b, dx, dz)
-      add(stone, 0, h + .14, .14, l + .28, .28, .38, -1, -.75)
-      if (rich && l > 6) {
-        const brackets = max(2, floor(l / 2.2))
-        for (let k = 0; k <= brackets; k++) {
-          add(timber, l * (k / brackets - .5), h - .16, .22, .14, .32, .34)
+    // Per-bay cornice coping following stepped bay heights + selective storybook brick chimneys!
+    for (const { edge } of visibleEdges) {
+      const dx = -edge.ux, dz = -edge.uz
+      for (const bay of edge.bays) {
+        frame(bay.sx, bY, bay.sz, dx, dz)
+        add(stone, 0, bay.bayH + .12, .13, bay.bw + .2, .22, .34, -1, -.75)
+        if (rich && bay.bw > 5.5 && bay.roofKind !== 0) {
+          const brackets = max(2, floor(bay.bw / 2.3))
+          for (let k = 0; k <= brackets; k++) {
+            add(timber, bay.bw * (k / brackets - .5), bay.bayH - .14, .2, .12, .26, .3)
+          }
         }
       }
     }
-    if (row.span > 8) {
-      const e = sides[0]
-      frame(x, bY, z, e.dx, e.dz)
-      const cx = (id % 2 ? 1 : -1) * min(3.2, row.r * .32)
-      add(brick, cx, h + 1.15, 0, .95, 2.3, .95, -1, -.4)
-      add(stone, cx, h + 2.35, 0, 1.15, .22, 1.15, -1, -.85)
-      add(0xc96b4b, cx - .22, h + 2.68, 0, .28, .48, .28, -1, 0, rounds)
-      add(0xc96b4b, cx + .22, h + 2.68, 0, .28, .48, .28, -1, 0, rounds)
+    if (row.span > 9 && (mixHash(row.seed + 7) % 3 !== 0)) {
+      const e = visibleEdges[0].edge
+      frame(x, bY, z, -e.ux, -e.uz)
+      const cx = (id % 2 ? 1 : -1) * min(3.0, row.r * .3)
+      add(brick, cx, h + .85, 0, .82, 1.75, .82, -1, -.4)
+      add(stone, cx, h + 1.78, 0, .98, .18, .98, -1, -.85)
+      add(0xc96b4b, cx - .18, h + 2.04, 0, .24, .38, .24, -1, 0, rounds)
+      add(0xc96b4b, cx + .18, h + 2.04, 0, .24, .38, .24, -1, 0, rounds)
     }
   }
 
-  function storefront(row, sideIdx, l, fh, rich) {
-    const { id, zone } = row
-    const doorH = min(2.45, fh * .72), width = min(10.8, l - .8)
-    const doorX = .29 * width
-    const signY = doorH + min(.62, (fh - doorH) * .56)
-    const signH = min(.88, max(.48, fh - doorH - .18))
-    const shopTile = (zone * 4 + (id + sideIdx) % 4) % 20
-    const windowTile = 20 + (id * 3 + sideIdx) % 16
-    const accent = awningPalette[(id + zone) % awningPalette.length]
+  function bayStorefront(row, bay, fh, rich) {
+    const { zone } = row
+    const { bw, seed } = bay
+    const h1 = mixHash(seed + 101), h2 = mixHash(seed + 211), h3 = mixHash(seed + 307)
+    const doorH = min(2.35, fh * .74)
+    const width = min(9.2, bw * (.74 + (h1 % 18) * .01))
+    if (width < 3.6) return
 
-    // Recessed shopfront casing & illuminated interior display glass
-    add(timber, 0, doorH * .5, .14, width + .22, doorH, .28)
-    add(0xffffff, -width * .14, doorH * .5, .29, width * .66, doorH - .22, .05, windowTile, .98)
+    const [sBase, sCount] = zoneSignRanges[zone] || zoneSignRanges[0]
+    const shopTile = sBase + (h1 % sCount)
+    const windowTile = 32 + (h2 % 16)
+    const [primary, stripeCol] = awningPalettes[(h1 + zone * 3) % awningPalettes.length]
+    const awningMode = h2 % 5 // 0,1: two-tone striped, 2: solid boutique valance, 3: compact window hood, 4: masonry lintel (no awning)
+    const doorSide = (h3 % 3) - 1 // -1 left, 0 center-right, 1 right
+    const doorX = doorSide === 0 ? width * .27 : doorSide * width * .31
+    const winX = doorSide === 0 ? -width * .15 : -doorSide * width * .16
+    const winW = width * (.52 + (h3 % 12) * .01)
+    const casingCol = (h1 & 1) ? timber : (zone === 0 || zone === 3 ? stone : iron)
 
-    // Timber shop door with brass handle & threshold step
-    add(stone, doorX, .09, .58, 1.85, .18, .92)
-    add(0x3a5246, doorX, doorH * .5, .36, 1.44, doorH - .08, .12, -1, .32)
-    for (const s of [-1, 1]) add(ivory, doorX + s * .72, doorH * .5, .44, .08, doorH, .14)
-    add(brass, doorX - .42, 1.08, .52, .06, .48, .10)
+    // Recessed shopfront casing & illuminated interior display window
+    add(casingCol, winX, doorH * .5, .13, winW + .28, doorH, .26)
+    add(0xffffff, winX, doorH * .5, .27, winW, doorH - .22, .05, windowTile, .98)
 
-    // Framed Korean Theme-Park Signboard + Warm Gooseneck Sign Lamps
-    add(timber, 0, signY, .26, min(width, 5.4) + .26, signH + .16, .38)
-    add(0xffffff, 0, signY, .47, min(width, 5.2), signH, .06, shopTile, .88)
-    if (rich) {
-      for (const sx of [-1.4, 1.4]) {
-        add(brass, sx, signY + signH * .58, .65, .12, .12, .38)
-        add(0xffe699, sx, signY + signH * .50, .82, .22, .16, .22, -1, 1.8, bushes)
+    // Shop entrance door with varied wood/paint finish, brass handle & stone step
+    const dCol = doorColors[h2 % doorColors.length]
+    add(stone, doorX, .08, .52, 1.65, .16, .82)
+    add(dCol, doorX, doorH * .49, .33, 1.28, doorH - .08, .12, -1, .28)
+    for (const s of [-1, 1]) add(ivory, doorX + s * .65, doorH * .5, .41, .07, doorH, .13)
+    add(brass, doorX - (doorSide < 0 ? -.36 : .36), 1.04, .48, .05, .42, .09)
+
+    // Varied Korean signboard proportions & mounting styles!
+    const signW = min(width * .92, 2.5 + (h3 % 27) * .1) // 2.5m - 5.1m varied board width
+    const signH = .46 + (h2 % 9) * .045                   // 0.46m - 0.82m varied board height
+    const signY = doorH + min(.58, max(.34, (fh - doorH) * .54))
+    const signX = (h1 % 4 === 0) ? winX * .5 : 0
+    const frameCol = (h2 & 1) ? timber : iron
+    add(frameCol, signX, signY, .24, signW + .22, signH + .14, .34)
+    add(0xffffff, signX, signY, .43, signW, signH, .06, shopTile, .88)
+
+    // Occasional projecting wrought-iron hanging tavern/boutique blade sign!
+    if (rich && (h3 % 4 === 0) && bw > 6.4) {
+      const bx = (doorSide >= 0 ? -1 : 1) * (width * .46)
+      add(iron, bx, doorH + .42, .62, .08, .08, 1.08)
+      add(0xffffff, bx, doorH + .14, .82, .07, .46, .74, shopTile, .82)
+    } else if (rich && (h1 % 3 !== 0)) {
+      const lampSpan = min(1.35, signW * .34)
+      for (const sx of [-lampSpan, lampSpan]) {
+        add(brass, signX + sx, signY + signH * .56, .60, .10, .10, .34)
+        add(0xffe699, signX + sx, signY + signH * .48, .76, .20, .15, .20, -1, 1.8, bushes)
       }
     }
 
-    // Striped Café / Boutique Awning!
-    add(accent, 0, doorH + .06, .84, width + .1, .14, 1.45, -1, -.65)
-    add(accent, 0, doorH - .06, 1.54, width + .1, .24, .09)
-    if (rich) {
-      const stripes = max(3, floor(width * .95))
-      for (let j = 0; j < stripes; j += 2) {
-        const sx = width * ((j + .5) / stripes - .5)
-        add(ivory, sx, doorH + .08, .84, width / stripes * .88, .13, 1.46, -1, -.65)
-        add(ivory, sx, doorH - .06, 1.56, width / stripes * .88, .23, .08)
+    // Diverse Awning Styles (two-tone stripes, solid boutique canopy, compact window hood, or stone lintel)
+    if (awningMode < 4) {
+      const awW = awningMode === 3 ? winW + .35 : width * (.78 + (h2 % 18) * .01)
+      const awX = awningMode === 3 ? winX : 0
+      const awProj = 1.05 + (h3 % 5) * .10
+      add(primary, awX, doorH + .05, awProj * .56, awW, .13, awProj, -1, -.65)
+      add(primary, awX, doorH - .06, awProj + .04, awW, .21, .08)
+      if (rich && awningMode < 2) {
+        const stripes = max(3, floor(awW * (awningMode === 0 ? .95 : .72)))
+        for (let j = 0; j < stripes; j += 2) {
+          const sx = awX + awW * ((j + .5) / stripes - .5)
+          add(stripeCol, sx, doorH + .07, awProj * .56, awW / stripes * .88, .12, awProj + .01, -1, -.65)
+          add(stripeCol, sx, doorH - .06, awProj + .05, awW / stripes * .88, .20, .07)
+        }
+      } else if (rich && awningMode === 2) {
+        // Contrasting valance trim bar on solid boutique awning
+        add(stripeCol, awX, doorH - .13, awProj + .06, awW, .07, .07)
       }
-      // Entrance floral planter & A-frame chalkboard menu
-      planter(-width * .44, .96, .01, .68, id + sideIdx)
-      add(timber, width * .46, .56, 1.05, .64, 1.12, .15)
-      add(0x1f3632, width * .46, .58, 1.14, .52, .88, .05)
+    } else {
+      // Carved stone lintel cornice over awning-free shopfront
+      add(stone, winX, doorH + .10, .24, winW + .46, .20, .36, -1, -.6)
+    }
+
+    if (rich) {
+      if (h2 % 3 !== 0) planter(-width * .45, .88, .01, .62, h1)
+      if (h3 % 3 === 0) {
+        add(timber, width * .46, .52, .96, .58, 1.02, .14)
+        add(0x1f3632, width * .46, .54, 1.04, .46, .80, .05)
+      }
     }
   }
 
   function buildWallDetails(row, q, camera, occlude) {
-    const { h, zone, id, p, x, z, baseY: bY, topY } = row
+    const { zone, id, edges, x, z, baseY: bY, topY } = row
     const eye = camera.position
-    const nf = max(1, round(h / 3.5)), fh = h / nf
-    const sides = []
-    for (let i = 0; i < p.length; i++) {
-      const [a, b] = p[i], [c, d] = p[(i + 1) % p.length], l = hypot(a - c, b - d)
-      if (l < .4) continue
-      const dx = (a - c) / l, dz = (b - d) / l
-      const sx = (a + c) * .5, sz = (b + d) * .5
+    const visibleEdges = []
+    for (const edge of edges) {
+      const sx = (edge.x1 + edge.x2) * .5, sz = (edge.z1 + edge.z2) * .5
+      const dx = -edge.ux, dz = -edge.uz
       const vx = eye.x - sx, vz = eye.z - sz
-      const across = abs(-dz * vx + dx * vz), along = max(0, abs(dx * vx + dz * vz) - l * .5)
-      const dist = hypot(across, along, max(0, abs(eye.y - (bY + h * .5)) - h * .5))
-      sides.push({ a: sx, b: sz, l, dx, dz, i, dist, front: (-dz * vx + dx * vz) > -.6 })
+      const across = abs(-dz * vx + dx * vz), along = max(0, abs(dx * vx + dz * vz) - edge.l * .5)
+      const dist = hypot(across, along, max(0, abs(eye.y - (bY + row.h * .5)) - row.h * .5))
+      visibleEdges.push({ edge, sx, sz, dx, dz, dist, front: (-dz * vx + dx * vz) > -.6 })
     }
-    if (!sides.length) return
+    if (!visibleEdges.length) return
 
     const roofDist = hypot(max(0, hypot(x - eye.x, z - eye.z) - row.r), max(0, eye.y - topY))
-    if (eye.y > bY + h - 4 && roofDist < [140, 220, 320, 440][q] && !rowRoofOccludesRay(row, occlude)) {
-      addRoofTrim(row, sides, roofDist < [45, 85, 130, 180][q])
+    if (eye.y > bY + row.h - 4 && roofDist < [140, 220, 320, 440][q] && !rowRoofOccludesRay(row, occlude)) {
+      addRoofTrim(row, visibleEdges, roofDist < [45, 85, 130, 180][q])
     }
 
-    sides.sort((a, b) => a.dist - b.dist)
-    for (const { a, b, l, dx, dz, i, dist, front } of sides) {
-      if (!front || l < 4.0 || blocks.count >= budget) continue
-      if (edgeOccludesRay(a, b, dx, dz, l, topY, occlude)) continue
+    visibleEdges.sort((a, b) => a.dist - b.dist)
+    for (const { edge, sx, sz, dx, dz, dist, front } of visibleEdges) {
+      if (!front || edge.l < 4.2 || blocks.count >= budget) continue
+      if (edgeOccludesRay(sx, sz, dx, dz, edge.l, topY, occlude)) continue
       const rich = dist < [42, 78, 118, 165][q]
       const mid = dist < [78, 135, 195, 265][q]
-      frame(a, bY, b, dx, dz)
 
-      // Corner stone quoins / timber pilasters
-      add(zone === 3 || zone === 4 ? timber : stone, -l * .5 + .18, h * .5, .12, .32, h, .24)
-      add(zone === 3 || zone === 4 ? timber : stone, l * .5 - .18, h * .5, .12, .32, h, .24)
+      for (const bay of edge.bays) {
+        if (blocks.count >= budget) return
+        if (edge.bays.length > 1 && edgeOccludesRay(bay.sx, bay.sz, dx, dz, bay.bw, bY + bay.bayH, occlude)) continue
+        const { bw, bayH, floors, cols, seed } = bay
+        const fh = bayH / floors
+        const bHash = mixHash(seed + 503)
+        frame(bay.sx, bY, bay.sz, dx, dz)
 
-      // Ground-floor boutique / café storefront on primary facades
-      if (l > 5.2 && l >= row.span * .42) {
-        storefront(row, i, l, fh, rich)
-      }
-      if (!mid) continue
+        // Dividing party-wall pilasters / quoins framing each 7–12m village shopfront bay!
+        const pilasterCol = (zone === 3 || zone === 4 || (bHash & 1)) ? timber : stone
+        add(pilasterCol, -bw * .5 + .14, bayH * .5, .11, .26, bayH, .22)
+        add(pilasterCol, bw * .5 - .14, bayH * .5, .11, .26, bayH, .22)
 
-      // Upper floors: European half-timbering, window sills, shutters & flower balconies!
-      const cols = max(1, round(l / 3.15)), cw = l / cols
-      const halfTimber = (zone === 3 || zone === 2) && id % 2 === 0
-      for (let fl = 1; fl < nf; fl++) {
-        const y = fl * fh
-        // Story divider timber beam / stone belt course
-        add(halfTimber ? timber : stone, 0, y, .13, l, .18, .26, -1, -.45)
+        // Ground-floor village shopfront on primary / street-sized bays
+        if (bw >= 4.8 && (edge.bays.length > 1 || edge.l >= row.span * .38)) {
+          bayStorefront(row, bay, fh, rich)
+        } else if (rich && bw >= 3.6 && (bHash % 3 === 0)) {
+          // Occasional vintage park poster plaque on side alley walls
+          add(0xffffff, 0, min(1.85, bayH * .42), .08, min(2.1, bw * .55), .85, .05, 56 + (bHash & 3), .35)
+        }
+        if (!mid || floors < 2) continue
+
+        // Upper story (2nd floor of 1.5–2.5 story village houses): varied shutters, selective balconies & flower boxes!
+        const cw = bw / cols
+        const halfTimber = (zone === 3 || zone === 2) && (bHash % 3 === 0)
+        const shutterMode = bHash % 7 // 0..4 => 5 distinct shutter palettes (tiles 48..52); 5,6 => shutterless!
+        const shutterTile = shutterMode < 5 ? 48 + shutterMode : -1
+        // Selective balcony mode per bay: ~55% none, ~28% single focal center/end balcony, ~17% paired
+        const balRoll = (bHash >>> 4) % 20
+        const balStyleTile = 53 + ((bHash >>> 9) % 3) // 53 iron, 54 white Victorian, 55 Alpine timber
+        const y = fh
+        add(halfTimber ? timber : stone, 0, y, .12, bw, .16, .24, -1, -.45)
 
         for (let k = 0; k < cols; k++) {
           if (blocks.count >= budget) return
           const wx = (cols * .5 - k - .5) * cw
+          const cellRoll = mixHash(seed + k * 71 + 19)
           if (halfTimber) {
-            add(timber, wx - cw * .48, y + fh * .5, .09, .13, fh, .16)
+            add(timber, wx - cw * .48, y + fh * .5, .08, .12, fh, .15)
           }
-          // Projecting window sill
-          add(stone, wx, y + fh * .20, .14, cw * .62, .12, .28, -1, -.7)
+          // Skip blind/plaster-niche upper bays occasionally (~14%) or place a decorative plaque
+          if ((cellRoll % 100) < 13 && cols >= 3) {
+            if (rich && (cellRoll & 1)) {
+              add(0xffffff, wx, y + fh * .50, .08, min(1.35, cw * .48), min(.68, fh * .32), .05, 56 + ((cellRoll >>> 3) & 3), .2)
+            }
+            continue
+          }
 
-          // Flower-box balcony every 3rd bay on European / Global Fair facades
-          if ((zone === 3 || zone === 0) && (k + fl + id) % 3 === 0 && cw > 2.4) {
-            add(stone, wx, y + .12, .54, cw * .82, .16, 1.08, -1, -.65)
-            add(0xffffff, wx, y + .62, 1.02, cw * .80, .86, .07, 52)
+          add(stone, wx, y + fh * .19, .13, cw * .58, .11, .26, -1, -.7)
+
+          const wantBalcony = cw > 2.45 && (zone === 0 || zone === 3 || zone === 2) && (
+            (balRoll < 5 && k === floor(cols * .5)) ||
+            (balRoll >= 5 && balRoll < 8 && (cellRoll % 5 === 0))
+          )
+
+          if (wantBalcony) {
+            add(stone, wx, y + .11, .48, cw * .78, .14, .96, -1, -.65)
+            add(0xffffff, wx, y + .56, .92, cw * .76, .78, .07, balStyleTile)
             if (rich) {
-              add(flowerPalette[(id + k) & 3], wx - cw * .18, y + 1.06, 1.02, .42, .36, .38, -1, .15, bushes)
-              add(flowerPalette[(id + k + 2) & 3], wx + cw * .18, y + 1.06, 1.02, .42, .36, .38, -1, .15, bushes)
+              add(flowerPalette[(id + k) & 3], wx - cw * .17, y + .96, .92, .38, .32, .34, -1, .15, bushes)
+              add(flowerPalette[(id + k + 2) & 3], wx + cw * .17, y + .96, .92, .38, .32, .34, -1, .15, bushes)
             }
           } else if (rich) {
-            // Louvered wooden side shutters & flower box!
-            for (const s of [-1, 1]) {
-              add(0xffffff, wx + s * cw * .31, y + fh * .50, .09, cw * .17, fh * .54, .07, 53)
+            if (shutterTile >= 0 && cw > 2.2) {
+              for (const s of [-1, 1]) {
+                add(0xffffff, wx + s * cw * .30, y + fh * .50, .08, cw * .16, fh * .52, .06, shutterTile)
+              }
+            } else {
+              // Crisp stone window lintel hood on shutterless bays
+              add(stone, wx, y + fh * .79, .13, cw * .62, .10, .24, -1, -.55)
             }
-            if ((id + k) % 2 === 0) {
-              add(timber, wx, y + fh * .28, .22, cw * .54, .20, .28)
-              add(flowerPalette[(id + k + fl) & 3], wx, y + fh * .43, .24, cw * .48, .28, .30, -1, .12, bushes)
+            if ((cellRoll % 3) === 0) {
+              add(timber, wx, y + fh * .26, .20, cw * .50, .18, .25)
+              add(flowerPalette[(cellRoll >>> 2) & 3], wx, y + fh * .40, .22, cw * .44, .25, .26, -1, .12, bushes)
             }
           }
         }
