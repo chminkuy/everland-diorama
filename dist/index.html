@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#b7e2f8">
+<title>에버랜드 · 계곡과 정원</title>
+<meta name="description" content="용인 산자락 계곡 위에 펼쳐진 에버랜드 3D 디오라마. 포시즌스 가든과 티익스프레스, 판다월드와 로스트밸리의 사계절과 밤하늘 불꽃을 감상해 보세요.">
+<link rel="preload" href="./assets/everland-text.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="./assets/logo.svg" type="image/svg+xml">
+<link rel="modulepreload" href="./assets/three.core.min.js">
+<link rel="modulepreload" href="./assets/three.module.min.js">
+<link rel="preload" href="./assets/everland.json" as="fetch" crossorigin>
+</head>
+<body>
+<main>
+<canvas id="scene" aria-label="에버랜드 3D 디오라마. 드래그로 회전, 스크롤이나 두 손가락으로 확대·축소, 두 번 누르면 해당 위치로 이동합니다." tabindex="0"></canvas>
+<div id="loading"><span></span>에버랜드 계곡을 불러오는 중</div>
+<div id="labels" aria-label="파크 내 주요 장소"></div>
+<header>
+ <h1><img src="./assets/logo.svg" alt="">에버랜드 · 계곡과 정원</h1>
+ <div class="actions">
+ <button id="info" class="glass" aria-label="제작 기준" data-icon="info"><span>제작 기준</span></button>
+ <button id="tune" class="glass circle" aria-controls="graphics" aria-expanded="false" aria-label="화면 설정" title="화면 설정" data-icon="tune"></button>
+ <button id="expand" class="glass circle" aria-label="전체 화면" title="전체 화면" data-icon="expand"></button>
+ </div>
+</header>
+<div class="glass destinations" aria-label="특별 체험">
+ <button data-icon="panda" id="panda" aria-label="판다월드">판다월드</button>
+ <button data-icon="safari" id="safari" aria-label="로스트밸리">로스트밸리</button>
+ <button data-icon="coaster" id="coaster" aria-pressed="false" aria-label="티익스프레스 탑승">티익스프레스 탑승</button>
+</div>
+<div class="visitBar glass" hidden>
+ <button id="returnCity" data-icon="back">파크로 돌아가기</button>
+ <div id="visitTitle"></div>
+ <button id="tour" data-icon="pause">관람 멈춤</button>
+</div>
+<nav id="rooms" class="glass" hidden aria-label="관람 구역"></nav>
+<div id="visitHint" hidden><span></span></div>
+<div id="fade" hidden></div>
+<div id="rideBar" class="glass" hidden>
+ <span id="rideStatus"></span>
+ <button id="stopDrive" data-icon="pause">탑승 멈춤</button>
+</div>
+<nav class="glass" aria-label="시점 선택">
+ <button data-icon="panorama" data-view="0" aria-pressed="true">전경</button>
+ <button data-icon="flower" data-view="1" aria-pressed="false">포시즌스 가든</button>
+ <button data-icon="coaster" data-view="2" aria-pressed="false">티익스프레스</button>
+ <button data-icon="castle" data-view="3" aria-pressed="false">글로벌페어</button>
+ <button data-icon="safari" data-view="4" aria-pressed="false">주토피아 · 사파리</button>
+ <button id="more" aria-controls="views" aria-expanded="false" aria-label="시점 더보기" data-icon="more"><span>시점 더보기</span></button>
+ <div class="rule"></div>
+ <button data-icon="walk" id="walk" aria-pressed="false"><span>가든 산책</span></button>
+</nav>
+<section class="flyout glass" aria-label="시점 더보기" hidden id="views">
+ <div class="flyhead"><h2>시점 더보기</h2><button data-close aria-label="닫기" data-icon="close"></button></div>
+ <div class="places">
+  <button data-view="5" data-icon="spring">봄 튤립 정원</button>
+  <button data-view="6" data-icon="trees">매직트리 앞</button>
+  <button data-view="7" data-icon="castle">네덜란드 풍차</button>
+  <button data-view="8" data-icon="flower">장미원 산책길</button>
+  <button data-view="9" data-icon="panda">판다월드 입구</button>
+  <button data-view="10" data-icon="spark">불꽃놀이 야경</button>
+ </div>
+ <button data-icon="cable" id="drive">스카이크루즈 탑승</button>
+ <h3>놀이기구 가까이 보기</h3>
+ <div class="places" id="rideList"></div>
+</section>
+<section class="flyout glass" hidden id="graphics" aria-label="화면 설정">
+ <div class="flyhead"><h2>화면 설정</h2><button data-close aria-label="닫기" data-icon="close"></button></div>
+ <h3>그래픽 품질</h3>
+ <div class="choice" role="group" aria-label="그래픽 품질">
+ <button data-quality="-1" aria-pressed="true">자동</button><button data-quality="1" aria-pressed="false">보통</button><button data-quality="0" aria-pressed="false">가벼움</button><button data-quality="2" aria-pressed="false">최고</button><button data-quality="3" aria-pressed="false">울트라</button>
+ </div>
+ <p id="qualityNote"></p>
+ <div class="switchrow"><label for="tilt">틸트 시프트</label><button role="switch" aria-label="틸트 시프트" id="tilt" aria-checked="false"></button></div>
+ <p>멀리서 볼 때 화면 위아래를 살짝 흐리게 해 계곡 속 테마파크 미니어처의 깊이감을 살립니다.</p>
+ <div class="switchrow"><label for="weather">꽃잎 · 단풍 · 눈</label><button role="switch" aria-label="꽃잎 · 단풍 · 눈" id="weather" aria-checked="true"></button></div>
+</section>
+<aside aria-label="지도 조작">
+ <button id="north" class="glass circle" title="북쪽으로 회전" aria-label="북쪽으로 회전">
+ <svg viewBox="0 0 56 56" id="compass" fill="none"><path d="M24.6 11V4.7L30.3 11V4.7" stroke="#172b41" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(0,3)"><path fill="#ef5459" d="M28 11L35 28L28 26L21 28Z"/><path fill="#a6b3c3" d="M28 45L35 28L28 26L21 28Z"/><path fill="#152236" opacity=".16" d="M28 11V45L35 28Z"/></g></svg>
+ </button>
+ <div class="zoom glass">
+ <button id="plus" data-icon="plus" aria-label="확대" title="확대"></button>
+ <button id="minus" data-icon="minus" aria-label="축소" title="축소"></button>
+ </div>
+ <button id="pins" class="glass circle" data-icon="pin" aria-pressed="true" aria-label="장소 이름 표시" title="장소 이름 표시"></button>
+</aside>
+<section id="setting" class="glass" aria-label="계절과 시간">
+ <div id="season" role="group" aria-label="계절">
+ <button aria-pressed="true" data-icon="spring">봄</button>
+ <button aria-pressed="false" data-icon="summer">여름</button>
+ <button aria-pressed="false" data-icon="fall">가을</button>
+ <button aria-pressed="false" data-icon="winter">겨울</button>
+ </div>
+ <div class="rule"></div>
+ <div id="timebar">
+ <button id="play" class="circle" aria-label="타임랩스 재생" title="타임랩스 재생" data-icon="play" aria-pressed="false"></button>
+ <div class="clock" data-icon="sun"><output for="hour">14:00</output></div>
+ <div class="slider">
+ <input type="range" min="0" max="1440" step="1" value="840" id="hour" aria-label="하루 중 시각">
+ <div class="ticks" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+ </div>
+ </div>
+</section>
+<div class="scale"><span id="metric"></span><i></i></div>
+<div class="foot"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a><button class="glass circle" id="help" data-icon="question" aria-label="조작 방법" title="조작 방법"></button></div>
+</main>
+<dialog id="modal">
+<div class="dialogHead"><h2></h2><button aria-label="닫기" data-icon="close" class="circle"></button></div>
+<article id="sources">
+<p>용인 포곡읍 산자락 계곡에 자리한 에버랜드 본 파크(약 2.2 km × 2.2 km)를 입체 지형 미니어처로 구현했습니다.</p>
+<h3>지형과 공간 배치</h3>
+<p><a href="https://www.openstreetmap.org/#map=16/37.2920/127.2035" target="_blank" rel="noopener">OpenStreetMap</a>의 파크 경계, 보행로, 퍼레이드 동선, 건물 윤곽, 수로와 코스터 궤적을 북위 37.29201°, 동경 127.20354° 원점의 미터 좌표로 변환했습니다. 정문 글로벌페어 능선에서 포시즌스 가든 분지, 티익스프레스 남쪽 산비탈로 이어지는 고저차는 공개 지형 고도 타일(Terrarium DEM)을 기반으로 광장 단차를 보정해 구성했습니다.</p>
+<h3>5대 테마 구역과 어트랙션</h3>
+<p>글로벌페어(매직트리·오리엔탈 돔), 아메리칸 어드벤처(콜럼버스 대탐험·롤링엑스트레인), 매직랜드(썬더폴스·우주관람차·로얄 쥬빌리 캐로셀), 유러피언 어드벤처(포시즌스 가든·네덜란드 풍차·장미원·스노우 버스터·티익스프레스), 주토피아(판다월드·아마존 익스프레스·로스트밸리·사파리)의 상징 조형물과 운행 움직임을 모형 비율에 맞춰 재구성했습니다.</p>
+<h3>특별 체험과 사계절 연출</h3>
+<p>상단의 ‘판다월드’와 ‘로스트밸리’에서는 방사장과 사파리 초원을 눈높이에서 둘러볼 수 있으며, ‘티익스프레스 탑승’으로 목재 코스터 1인칭 주행을 체험할 수 있습니다. 봄 튤립, 여름 장미와 분수, 가을 단풍 능선, 겨울 눈썰매와 일루미네이션, 밤 시간대의 문라이트 퍼레이드 및 멀티미디어 불꽃쇼는 감상을 위해 연출한 요소입니다.</p>
+<p class="credit">지도 데이터 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 기여자</a> · <a href="./assets/everland.json" download>가공 데이터</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></p>
+</article>
+<article id="instructions">
+<h3>이동과 회전</h3>
+<p>화면을 드래그해 시야를 돌려 보세요. 원하는 지점을 두 번 누르면 그곳의 지형 높이로 다가갑니다. 오른쪽 버튼 드래그, Shift 드래그, 또는 두 손가락 이동으로 지도를 옆으로 밀 수 있습니다.</p>
+<h3>확대와 축소</h3>
+<p>휠을 굴리거나 두 손가락을 벌리고 오므리세요. 나침반을 누르면 북쪽을 바라봅니다.</p>
+<h3>특별 체험 3종</h3>
+<p>화면 위쪽의 ‘판다월드’와 ‘로스트밸리’를 누르면 구역별 자동 관람이 시작되며, 드래그·바닥 두 번 누르기·키보드 W, A, S, D로 직접 걸어 다닐 수 있습니다. ‘티익스프레스 탑승’을 누르면 열차 맨 앞자리 시점으로 코스를 주행합니다.</p>
+<h3>산책, 곤돌라, 사계절과 밤</h3>
+<p>‘가든 산책’은 글로벌페어에서 포시즌스 가든까지 보행로를 따라 걷고, ‘시점 더보기’의 ‘스카이크루즈 탑승’은 계곡 상공 곤돌라를 따라 이동합니다. 계절을 바꾸고 시간을 밤(21시)으로 옮기면 퍼레이드와 불꽃놀이가 펼쳐집니다.</p>
+<p class="credit">키보드로는 방향키로 회전하고 +와 −로 확대·축소합니다. Home 또는 Esc 키로 기본 시점으로 돌아옵니다.</p>
+</article>
+</dialog>
+<script type="module" src="./main.js"></script>
+</body></html>
