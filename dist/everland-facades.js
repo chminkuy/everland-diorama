@@ -4,6 +4,8 @@
 // striped awnings, Korean shop signs, European half-timbering, shutters,
 // flower-box balconies, cornice brackets, and brick chimneys!
 
+import { prepareBuildings } from './terrain.js'
+
 export function createFacades(T, scene, map, heightAt) {
   const { abs, PI, max, min, round, hypot, floor } = Math
   const night = { value: 0 }, snow = { value: 0 }
@@ -11,12 +13,11 @@ export function createFacades(T, scene, map, heightAt) {
   group.name = '에버랜드 테마 상점가 · 파사드 세부'
   scene.add(group)
 
+  const footprints = prepareBuildings(map)
   const cellSize = 80, grid = new Map(), cellKey = (i, j) => i * 1000 + j
-  for (let id = 0; id < map.buildings.length; id++) {
-    const [h, zone, poly] = map.buildings[id]
+  for (let id = 0; id < footprints.length; id++) {
+    const [h, zone, poly] = footprints[id]
     if (h < 3.6 || poly.length < 3) continue
-    // Skip T Express corridor buildings filtered in terrain.js
-    if (poly.some(([qx, qz]) => qx > -205 && qx < 36 && qz > 186 && qz < 286)) continue
     let cx = 0, cz = 0, r = 0, area = 0, span = 0
     poly.forEach(([a, b], i) => {
       cx += a / poly.length; cz += b / poly.length
@@ -174,9 +175,54 @@ export function createFacades(T, scene, map, heightAt) {
   const awningPalette = [0xc43b3b, 0x246b56, 0x26598f, 0xd47a2a, 0x8f3458]
   const flowerPalette = [0xf24679, 0xffc636, 0xe84258, 0xa25ee8]
   const color = new T.Color(), colors = new Map(), matrix = new T.Matrix4()
-  const target = new T.Vector3(), last = new T.Vector3(1e6, 0, 0), lastDir = new T.Vector3()
+  const target = new T.Vector3(), last = new T.Vector3(1e6, 0, 0), lastDir = new T.Vector3(), lastAim = new T.Vector3(1e6, 0, 0)
   let baseX = 0, baseY = 0, baseZ = 0, xx = 0, xz = 1, nx = 1, nz = 0
-  let budget = 0, previous = -1
+  let budget = 0, previous = -1, lastOcc = false
+
+  // Segment-to-segment / point-to-segment XZ distance check for camera->aim occlusion culling
+  function ptSeg2D(px, pz, ax, az, bx, bz) {
+    const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1
+    const t = max(0, min(1, ((px - ax) * vx + (pz - az) * vz) / l2))
+    return { d: hypot(px - (ax + vx * t), pz - (az + vz * t)), t }
+  }
+  function segCross2D(ax, az, bx, bz, cx, cz, dx, dz) {
+    const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz
+    const den = rx * sz - rz * sx
+    if (abs(den) < 1e-7) return -1
+    const u = ((cx - ax) * rz - (cz - az) * rx) / den
+    const t = ((cx - ax) * sz - (cz - az) * sx) / den
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1
+  }
+  function edgeOccludesRay(sx, sz, dx, dz, l, topY, occlude) {
+    if (!occlude || occlude.active.value <= .05) return false
+    const cam = occlude.cameraPos, aim = occlude.aimPos
+    const segLen = cam.distanceTo(aim)
+    if (segLen <= 7) return false
+    const maxF = (segLen - 5.5) / segLen
+    const bx = cam.x + (aim.x - cam.x) * maxF, bz = cam.z + (aim.z - cam.z) * maxF, by = cam.y + (aim.y - cam.y) * maxF
+    const hl = l * .5, x1 = sx - dx * hl, z1 = sz - dz * hl, x2 = sx + dx * hl, z2 = sz + dz * hl
+    const tc = segCross2D(cam.x, cam.z, bx, bz, x1, z1, x2, z2)
+    if (tc >= 0) {
+      const ry = cam.y + (by - cam.y) * tc
+      if (ry <= topY + 3.8) return true
+    }
+    const rOuter = min(15.5, max(8.5, segLen * .16))
+    for (const [px, pz] of [[sx, sz], [x1, z1], [x2, z2]]) {
+      const { d, t } = ptSeg2D(px, pz, cam.x, cam.z, bx, bz)
+      if (d < rOuter && cam.y + (by - cam.y) * t <= topY + 3.5) return true
+    }
+    return false
+  }
+  function rowRoofOccludesRay(row, occlude) {
+    if (!occlude || occlude.active.value <= .05) return false
+    const cam = occlude.cameraPos, aim = occlude.aimPos
+    const segLen = cam.distanceTo(aim)
+    if (segLen <= 7) return false
+    const maxF = (segLen - 5.5) / segLen
+    const bx = cam.x + (aim.x - cam.x) * maxF, bz = cam.z + (aim.z - cam.z) * maxF, by = cam.y + (aim.y - cam.y) * maxF
+    const { d, t } = ptSeg2D(row.x, row.z, cam.x, cam.z, bx, bz)
+    return d < row.r + 8 && cam.y + (by - cam.y) * t <= row.topY + 4
+  }
 
   function frame(x, y, z, c, s) {
     baseX = x; baseY = y; baseZ = z; xx = c; xz = s; nx = -s; nz = c
@@ -276,7 +322,7 @@ export function createFacades(T, scene, map, heightAt) {
     }
   }
 
-  function buildWallDetails(row, q, camera) {
+  function buildWallDetails(row, q, camera, occlude) {
     const { h, zone, id, p, x, z, baseY: bY, topY } = row
     const eye = camera.position
     const nf = max(1, round(h / 3.5)), fh = h / nf
@@ -294,13 +340,14 @@ export function createFacades(T, scene, map, heightAt) {
     if (!sides.length) return
 
     const roofDist = hypot(max(0, hypot(x - eye.x, z - eye.z) - row.r), max(0, eye.y - topY))
-    if (eye.y > bY + h - 4 && roofDist < [140, 220, 320, 440][q]) {
+    if (eye.y > bY + h - 4 && roofDist < [140, 220, 320, 440][q] && !rowRoofOccludesRay(row, occlude)) {
       addRoofTrim(row, sides, roofDist < [45, 85, 130, 180][q])
     }
 
     sides.sort((a, b) => a.dist - b.dist)
     for (const { a, b, l, dx, dz, i, dist, front } of sides) {
       if (!front || l < 4.0 || blocks.count >= budget) continue
+      if (edgeOccludesRay(a, b, dx, dz, l, topY, occlude)) continue
       const rich = dist < [42, 78, 118, 165][q]
       const mid = dist < [78, 135, 195, 265][q]
       frame(a, bY, b, dx, dz)
@@ -355,15 +402,18 @@ export function createFacades(T, scene, map, heightAt) {
     }
   }
 
-  function update(seconds, camera, q = 1) {
+  function update(seconds, camera, q = 1, occlude = null) {
     const eye = camera.position
     const range = [155, 240, 345, 475][q]
     const agl = eye.y - heightAt(eye.x, eye.z)
     if (agl > range + 110) { group.visible = false; previous = -1; return }
     camera.getWorldDirection(target)
-    const shift = [6, 5, 4, 3][q]
-    if (q === previous && eye.distanceToSquared(last) < shift * shift && target.dot(lastDir) > .978) return
-    last.copy(eye); lastDir.copy(target); previous = q
+    const occOn = !!(occlude && occlude.active.value > .05)
+    const shift = occOn ? 1.5 : [6, 5, 4, 3][q]
+    const aimSame = !occOn || occlude.aimPos.distanceToSquared(lastAim) < 2.25
+    if (q === previous && occOn === lastOcc && aimSame && eye.distanceToSquared(last) < shift * shift && target.dot(lastDir) > .978) return
+    last.copy(eye); lastDir.copy(target); previous = q; lastOcc = occOn
+    if (occlude) lastAim.copy(occlude.aimPos)
 
     const rows = [], far = range + 100
     for (let i = floor((eye.x - far) / cellSize); i <= floor((eye.x + far) / cellSize); i++) {
@@ -386,7 +436,7 @@ export function createFacades(T, scene, map, heightAt) {
     for (const m of pools) m.count = 0
     for (const row of rows) {
       if (blocks.count >= budget) break
-      buildWallDetails(row, q, camera)
+      buildWallDetails(row, q, camera, occlude)
     }
     group.visible = blocks.count > 0
     for (const m of pools) {

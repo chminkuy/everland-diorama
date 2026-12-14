@@ -146,6 +146,66 @@ function adaptive(now){
 let gondolaTour=false,gondolaStart=0,coasterPOV=false,skyline=true,animation=null,walk=false,walkStart=0,play=false,hour=14,season=0
 let orbit={x:-110,y:24,z:15,d:920,angle:-.62,tilt:.44}
 const aim=new T.Vector3()
+const occRay=new T.Raycaster(),occOrig=new T.Vector3(),occGoal=new T.Vector3(),occDir=new T.Vector3()
+let occBlocked=false,occStrength=0
+
+function countOrbitOcclusion(cand){
+  const r=cand.d*cos(cand.tilt)
+  const cx=cand.x+r*sin(cand.angle),cz=cand.z+r*cos(cand.angle)
+  const cy=max(heightAt(cx,cz)+1.6,cand.y+cand.d*sin(cand.tilt))
+  const distToAim=hypot(cx-cand.x,cy-cand.y,cz-cand.z)
+  if(distToAim<=7)return {hits:0,minHit:distToAim,distToAim}
+  const fx=cand.x-cx,fz=cand.z-cz,fl=hypot(fx,fz)||1
+  const rx=-fz/fl,rz=fx/fl,spread=clamp(cand.d*.055,1.4,4.5)
+  const bMat=terrain.parkBuildings.material,prevSide=bMat.side
+  bMat.side=T.DoubleSide
+  let hits=0,minHit=distToAim
+  try{
+    for(const off of [0,-1,1]){
+      occOrig.set(cx+rx*off*spread,cy,cz+rz*off*spread)
+      occGoal.set(cand.x+rx*off*spread*.35,cand.y,cand.z+rz*off*spread*.35)
+      occDir.subVectors(occGoal,occOrig)
+      const segLen=occDir.length()
+      if(segLen<=6.5)continue
+      occRay.set(occOrig,occDir.divideScalar(segLen))
+      occRay.near=.2;occRay.far=segLen-6
+      const hit=occRay.intersectObject(terrain.parkBuildings,false)[0]
+      if(hit){hits++;minHit=min(minHit,hit.distance)}
+    }
+  }finally{
+    bMat.side=prevSide
+  }
+  return {hits,minHit,distToAim}
+}
+
+let occSearchOffsets
+function resolveViewOcclusion(base){
+  const first=countOrbitOcclusion(base)
+  if(!first.hits)return base
+  if(!occSearchOffsets){
+    occSearchOffsets=[]
+    for(const ds of [1,.84,1.1,.7]){
+      for(const dt of [0,.06,.12,.19,.27]){
+        for(const da of [0,.16,-.16,.32,-.32,.5,-.5,.72,-.72,1,-1,1.35,-1.35,1.75,-1.75,2.2,-2.2,2.65,-2.65,PI]){
+          if(!da&&!dt&&ds===1)continue
+          occSearchOffsets.push({da,dt,ds,cost:Math.abs(da)+dt*2.4+Math.abs(ds-1)*1.8})
+        }
+      }
+    }
+    occSearchOffsets.sort((a,b)=>a.cost-b.cost)
+  }
+  let best=base,bestHits=first.hits,bestRatio=first.minHit/max(1,first.distToAim)
+  for(const {da,dt,ds} of occSearchOffsets){
+    const cand={x:base.x,y:base.y,z:base.z,d:max(10,base.d*ds),angle:base.angle+da,tilt:clamp(base.tilt+dt,.1,1.15)}
+    const res=countOrbitOcclusion(cand)
+    if(!res.hits)return cand
+    const ratio=res.minHit/max(1,res.distToAim)
+    if(res.hits<bestHits||(res.hits===bestHits&&ratio>bestRatio+.05)){
+      best=cand;bestHits=res.hits;bestRatio=ratio
+    }
+  }
+  return best
+}
 
 function view(id){
   // x/y/z denote the orbit centre in local east/up/south metres.
@@ -169,7 +229,7 @@ function view(id){
     // 8: 장미원 산책길 (Rose Castle & rose arches)
     [-198, heightAt(-198,122)+3.8, 122, 56, 2.78, .23],
     // 9: 판다월드 입구 (Welcome Giant Panda & bamboo atrium)
-    [-71, heightAt(-71,-134)+4.5, -134, 54, -.22, .25],
+    [-72, heightAt(-72,-141)+4.2, -141, 44, -2.92, .24],
     // 10: 불꽃놀이 야경 (21:00 Night looking south over glowing Garden, Parade & Fireworks above Temple!)
     [-296, heightAt(-302,145)+22, 148, 198, 3.02, .20],
     ...rides.map(r=>r.view)
@@ -180,7 +240,7 @@ function view(id){
     if(id===0)tilt=.48
   }
   if(id===0&&!portrait&&W/H<1.3)d*=1.08
-  return {x,y,z,d,angle,tilt}
+  return resolveViewOcclusion({x,y,z,d,angle,tilt})
 }
 
 function resize(){
@@ -594,6 +654,7 @@ function animate(now){
   adaptive(now)
 
   if(visit.place){
+    terrain.occludeRay.set(camera.position,aim,0);occStrength=0
     visit.update(t)
     render(visit.model.scene,camera,quality,.18,false,14)
     last=now;changed=false;return
@@ -610,8 +671,16 @@ function animate(now){
     const status=attractionPark.applyTExpressPOV(camera,t)
     if($('#rideStatus').textContent!==status)$('#rideStatus').textContent=status
     aim.copy(camera.position)
-  }else if(changed){
-    setCamera();updateOverlay()
+    occBlocked=false;occStrength=0
+    terrain.occludeRay.set(camera.position,aim,0)
+  }else{
+    if(changed){
+      setCamera();updateOverlay()
+      occBlocked=orbit.d<180&&countOrbitOcclusion(orbit).hits>0
+    }
+    if(occBlocked)occStrength=1
+    else if(occStrength>0)occStrength=max(0,occStrength-.08)
+    terrain.occludeRay.set(camera.position,aim,orbit.d<180?occStrength:0)
   }
 
   loadNearby()
@@ -621,7 +690,7 @@ function animate(now){
   rideGuests.update(t,camera,quality,hour)
   walkway.update(camera,quality)
   terrain.trees.update(t,camera,quality)
-  buildingDetails?.update(t,camera,quality)
+  buildingDetails?.update(t,camera,quality,terrain.occludeRay)
   snowfall.update(t,camera,season,night,quality,precipitation)
   env.prepare(camera,t,range)
   if(!coasterPOV&&t>.25&&quality>0){
@@ -630,6 +699,31 @@ function animate(now){
   }
   render(scene,camera,quality,night,tiltShift&&!coasterPOV,range)
   last=now;changed=false
+}
+
+window.__diorama={
+  view,
+  resolveViewOcclusion,
+  countOrbitOcclusion,
+  checkAllPresets(){
+    const out=[]
+    for(let i=0;i<=16;i++){
+      const v=view(i),c=countOrbitOcclusion(v)
+      out.push({id:i,orbit:v,...c})
+    }
+    return out
+  },
+  setOrbit(o){manual();Object.assign(orbit,o);changed=true},
+  getState(){
+    return {
+      mobile,mode,quality,W,H,
+      canvasW:canvas.width,canvasH:canvas.height,
+      pixelRatio:renderer.getPixelRatio(),
+      orbit:{...orbit},
+      occludeActive:terrain.occludeRay.active.value,
+      qualityNote:$('#qualityNote')?.textContent||''
+    }
+  }
 }
 
 animate(performance.now())

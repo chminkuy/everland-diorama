@@ -17,10 +17,83 @@ function inPoly(x,z,poly){
   return inside
 }
 
+function clipHalf(poly,nx,nz,c){
+  if(!poly.length)return []
+  const out=[]
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length]
+    const da=nx*a[0]+nz*a[1]-c,db=nx*b[0]+nz*b[1]-c
+    if(da<=0){
+      out.push(a)
+      if(db>0){const t=da/(da-db);out.push([+(a[0]+(b[0]-a[0])*t).toFixed(2),+(a[1]+(b[1]-a[1])*t).toFixed(2)])}
+    }else if(db<=0){
+      const t=da/(da-db);out.push([+(a[0]+(b[0]-a[0])*t).toFixed(2),+(a[1]+(b[1]-a[1])*t).toFixed(2)])
+    }
+  }
+  return out.length>=3?out:[]
+}
+
+function polyArea2(poly){
+  let a=0
+  for(let i=0;i<poly.length;i++){
+    const [x1,z1]=poly[i],[x2,z2]=poly[(i+1)%poly.length]
+    a+=x1*z2-z1*x2
+  }
+  return Math.abs(a)*.5
+}
+
+function subtractBox(poly,x0,x1,z0,z1){
+  let minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9
+  for(const [x,z] of poly){minX=min(minX,x);maxX=max(maxX,x);minZ=min(minZ,z);maxZ=max(maxZ,z)}
+  if(maxX<=x0||minX>=x1||maxZ<=z0||minZ>=z1)return [poly]
+  const north=clipHalf(poly,0,1,z0)
+  const south=clipHalf(poly,0,-1,-z1)
+  const mid=clipHalf(clipHalf(poly,0,-1,-z0),0,1,z1)
+  const west=clipHalf(mid,1,0,x0)
+  const east=clipHalf(mid,-1,0,-x1)
+  return [north,south,west,east].filter(p=>p.length>=3&&polyArea2(p)>=36)
+}
+
+// Shared footprint preprocessor so terrain.js and everland-facades.js stay 100% aligned
+// and keep Magic Tree's open plaza (-18, -210) & landmark courtyards free of generic OSM boxes.
+const PLAZA_CLEAR_BOXES=[
+  [-44,8,-235,-184],    // Magic Tree open circular plaza (-18, -210, >=24m clearance)
+  [-35,19,-354,-342],   // Global Fair Main Entrance Gate (-8, -348)
+  [-236,-160,94,146],   // Rose Garden parterre & Rose Castle Gazebo (-198, 122)
+  [-88,-56,-162,-137],  // Panda World Welcome Giant Panda entrance forecourt (-74, -148)
+  [-58,-37,-132,-110]   // Outdoor Panda bamboo garden (-50, -121)
+]
+
+export function prepareBuildings(map){
+  if(map._cleanBuildings)return map._cleanBuildings
+  const out=[]
+  for(const [h,zone,p] of map.buildings){
+    if(p.some(([qx,qz])=>qx>-205&&qx<36&&qz>186&&qz<286))continue
+    let polys=[p]
+    for(const [x0,x1,z0,z1] of PLAZA_CLEAR_BOXES){
+      polys=polys.flatMap(poly=>subtractBox(poly,x0,x1,z0,z1))
+    }
+    for(const poly of polys)out.push([h,zone,poly])
+  }
+  map._cleanBuildings=out
+  return out
+}
+
 export function createTerrain(scene,map,mobile){
   const rnd=randomSequence(7719)
   const pick=a=>a[floor(rnd()*a.length)]
   const night={value:0},snow={value:0}
+  const parkFootprints=prepareBuildings(map)
+  const occludeRay={
+    cameraPos:new T.Vector3(),
+    aimPos:new T.Vector3(),
+    active:{value:0},
+    set(cam,aim,active){
+      this.cameraPos.copy(cam)
+      this.aimPos.copy(aim)
+      this.active.value=active
+    }
+  }
 
   const {n:N,size,h:grid}=map.dem
   const half=size/2, step=size/(N-1)
@@ -227,7 +300,7 @@ export function createTerrain(scene,map,mobile){
       paint(pool.pts,winter?'#cfd9e0':'#8b967c',4.5,true)
       paint(pool.pts,winter?'#254f73':'#1c6f86')
     }
-    for(const [h,,p] of map.buildings)paint(p,'#2f3e542e',min(7,h*.32),true)
+    for(const [h,,p] of parkFootprints)paint(p,'#2f3e542e',min(7,h*.32),true)
 
     // 8. Tree canopy contact shadows
     for(const [x,z,,r] of map.trees){
@@ -307,11 +380,7 @@ export function createTerrain(scene,map,mobile){
     }
   }
 
-  for(const [h,zone,p] of map.buildings){
-    // Keep T Express Alpine station & track corridor clear of overlapping generic OSM boxes
-    if(p.some(([qx,qz])=>qx>-205&&qx<36&&qz>186&&qz<286))continue
-    addBuilding(h,zone,p)
-  }
+  for(const [h,zone,p] of parkFootprints)addBuilding(h,zone,p)
 
   const bGeo=new T.BufferGeometry()
   bGeo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
@@ -321,10 +390,41 @@ export function createTerrain(scene,map,mobile){
 
   const bMat=new T.MeshLambertMaterial({vertexColors:true})
   bMat.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{night,snow})
-    s.vertexShader='attribute vec3 windowData; varying vec3 win;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwin=windowData;')
-    s.fragmentShader='varying vec3 win;uniform float night,snow;\n'+s.fragmentShader
+    Object.assign(s.uniforms,{
+      night,snow,
+      occludeCam:{value:occludeRay.cameraPos},
+      occludeAim:{value:occludeRay.aimPos},
+      occludeActive:occludeRay.active
+    })
+    s.vertexShader='attribute vec3 windowData; varying vec3 win; varying vec3 vWPos;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwin=windowData;\nvWPos=(modelMatrix*vec4(transformed,1.)).xyz;')
+    s.fragmentShader='varying vec3 win;varying vec3 vWPos;uniform float night,snow,occludeActive;uniform vec3 occludeCam,occludeAim;\n'+s.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
+        if(occludeActive>.01){
+          vec3 seg=occludeAim-occludeCam;
+          float segLen=length(seg);
+          if(segLen>7.){
+            vec3 dir=seg/segLen;
+            vec3 rel=vWPos-occludeCam;
+            float along=dot(rel,dir);
+            if(along>.4&&along<segLen-5.5){
+              vec3 perp=rel-dir*along;
+              float radial=length(vec3(perp.x,perp.y*.78,perp.z));
+              float rOuter=clamp(segLen*.17,8.5,16.5);
+              float endFade=smoothstep(.4,3.2,along)*(1.-smoothstep(segLen-9.5,segLen-5.2,along));
+              float cyl=(1.-smoothstep(rOuter*.46,rOuter,radial))*endFade*occludeActive;
+              if(cyl>.02){
+                float alpha=1.-.84*cyl;
+                vec2 bp=mod(floor(gl_FragCoord.xy),4.);
+                float b2=mod(bp.x,2.)*2.+mod(bp.y,2.);
+                float m0=b2<.5?0.:(b2<1.5?3.:(b2<2.5?2.:1.));
+                float bSub=mod(floor(bp.x*.5),2.)*2.+mod(floor(bp.y*.5),2.);
+                float m1=bSub<.5?0.:(bSub<1.5?3.:(bSub<2.5?2.:1.));
+                float bayer=(m0*4.+m1+.5)/16.;
+                if(alpha<bayer)discard;
+              }
+            }
+          }
+        }
         if(win.z<-1.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.98,1.),snow*.86);
         if(win.z>-.5&&win.y>0.){
           vec2 f=fract(win.xy);
@@ -378,12 +478,13 @@ export function createTerrain(scene,map,mobile){
   const parkBuildings=new T.Mesh(bGeo,bMat)
   parkBuildings.castShadow=parkBuildings.receiveShadow=true
   scene.add(parkBuildings)
+  parkBuildings.updateMatrixWorld(true)
 
   const trees=plant(T,scene,map,mobile,walkCurve,heightAt)
   let prevSeason=0
 
   return {
-    night,heightAt,slopeAt,ground,parkBuildings,trees,
+    night,heightAt,slopeAt,ground,parkBuildings,trees,occludeRay,footprints:parkFootprints,
     loop:walkCurve,paradeLoop:paradeCurve,
     season(s){
       if(s!==prevSeason)draw(s)
