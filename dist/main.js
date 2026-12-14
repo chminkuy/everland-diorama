@@ -29,7 +29,8 @@ async function loadMap(){
 
 const map=await loadMap()
 const canvas=$('#scene')
-const mobile=matchMedia('(pointer:coarse)').matches||innerWidth<760
+const detectMobile=()=>matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&min(innerWidth,innerHeight)<920)||innerWidth<900
+let mobile=detectMobile()
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,1,.5,12000)
 let renderer
 try{
@@ -68,8 +69,8 @@ function loadNearby(){
 }
 
 let W,H,portrait,selected=0,changed=true,refresh=true
-let mode=-1,quality=mobile?1:2,tiltShift=false,precipitation=true
-let frames=0,frameStart=0,fastIntervals=0,slowIntervals=0
+let mode=-1,quality=mobile?1:2,lowPowerScale=1,tiltShift=false,precipitation=true
+let frames=0,frameStart=0,fastIntervals=0,initialProbeDone=false,bootRendered=false,lastFps=0,perfThrottleMs=0
 let t=0,previousTime=0
 const settingsKey='everland.render.1'
 try{
@@ -102,21 +103,26 @@ function preferences(){
   const name=['가벼움','보통','최고','울트라'][quality]
   all('[data-quality]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.quality===mode))
   $('#tilt').setAttribute('aria-checked',tiltShift);$('#weather').setAttribute('aria-checked',precipitation)
-  $('#qualityNote').textContent=mode<0?'현재 ‘'+name+'’ 품질입니다. 움직임이 느려지면 해상도와 세부 묘사를 자동으로 조정합니다.':
+  const powerSuffix=mode<0&&quality===0&&lowPowerScale<1?' (초절전 해상도 적용)':''
+  $('#qualityNote').textContent=mode<0?'현재 ‘'+name+'’ 품질입니다'+powerSuffix+'. 움직임이 느려지면 해상도와 세부 묘사를 자동으로 조정합니다.':
     ['해상도와 그리는 거리를 줄여 기기 부담을 낮춥니다.','화질과 움직임의 균형을 맞춥니다.','수목과 그림자, 야간 불빛을 세밀하게 보여 줍니다.','먼 산자락의 단풍과 목재 트러스까지 가장 세밀하게 그립니다.'][quality]
   try{localStorage.setItem(settingsKey,JSON.stringify({mode,tiltShift,precipitation}))}catch{}
   changed=refresh=true
 }
 function setResolution(){
-  const pixelBudget=(mobile?[.48,.93,1.96,2.88]:[.89,1.74,3.35,5.8])[quality]*1e6
-  renderer.setPixelRatio(min(devicePixelRatio,[1,1.5,2,2.5][quality],Math.sqrt(pixelBudget/(W*H))))
+  if(mode!==-1||quality>0)lowPowerScale=1
+  const pixelBudget=(mobile?[.42,.80,1.22,1.72]:[.85,1.55,2.55,4.2])[quality]*1e6
+  const prCap=(mobile?[1,1.25,1.5,1.75]:[1,1.4,1.75,2])[quality]
+  const basePr=min(devicePixelRatio||1,prCap,Math.sqrt(pixelBudget/max(1,W*H)))
+  renderer.setPixelRatio(max(.45,basePr*lowPowerScale))
   renderer.setSize(W,H,false)
   renderer.shadowMap.needsUpdate=true
-  frameStart=frames=slowIntervals=fastIntervals=0
+  frameStart=frames=fastIntervals=0
   preferences()
 }
 all('[data-quality]').forEach(b=>b.onclick=()=>{
   mode=+b.dataset.quality;quality=mode===-1?(mobile?1:2):mode
+  lowPowerScale=1;initialProbeDone=false
   setResolution()
 })
 $('#tilt').onclick=()=>{tiltShift=!tiltShift;preferences()}
@@ -129,18 +135,42 @@ rides.forEach((ride,i)=>{
   $('#rideList').append(b)
 })
 
-function adaptive(now){
+function applyFpsSample(fps,isInitial=false){
+  lastFps=fps
   if(mode!==-1)return
+  if(isInitial){
+    initialProbeDone=true
+    if(fps<25){
+      if(quality>0){quality=0;if(fps<18)lowPowerScale=.78;setResolution()}
+      else if(fps<24&&lowPowerScale>.78){lowPowerScale=.78;setResolution()}
+    }else if(fps<(mobile?32:42)&&quality>0){
+      quality--;setResolution()
+    }
+    return
+  }
+  if(fps<(mobile?30:42)){
+    fastIntervals=0
+    if(quality>0){quality--;setResolution()}
+    else if(fps<24&&lowPowerScale>.78){lowPowerScale=.78;setResolution()}
+  }else if(fps>(mobile?48:56)){
+    fastIntervals++
+    if(fastIntervals>=6){
+      if(lowPowerScale<1){lowPowerScale=1;setResolution()}
+      else if(quality<(mobile?1:2)){quality++;setResolution()}
+    }
+  }else fastIntervals=0
+}
+
+function adaptive(now){
+  if(!bootRendered)return
   if(!frameStart){frameStart=now;frames=0;return}
   frames++
   const elapsed=now-frameStart
-  if(elapsed<1900)return
+  const windowMs=initialProbeDone?1400:900
+  if(elapsed<windowMs)return
   const fps=frames*1000/elapsed
-  slowIntervals=fps<(mobile?26:42)?slowIntervals+1:0
-  fastIntervals=fps>(mobile?47:56)?fastIntervals+1:0
   frameStart=now;frames=0
-  if(quality>0&&slowIntervals>=2){quality--;setResolution()}
-  else if(quality<(mobile?1:2)&&fastIntervals>=7){quality++;setResolution()}
+  applyFpsSample(fps,!initialProbeDone)
 }
 
 let gondolaTour=false,gondolaStart=0,coasterPOV=false,skyline=true,animation=null,walk=false,walkStart=0,play=false,hour=14,season=0
@@ -244,6 +274,11 @@ function view(id){
 }
 
 function resize(){
+  const prevMobile=mobile
+  mobile=detectMobile()
+  if(mobile!==prevMobile&&mode===-1){
+    quality=mobile?min(quality,1):(initialProbeDone?quality:max(quality,2))
+  }
   W=innerWidth;H=innerHeight;portrait=W<=860&&W<H
   setResolution()
   camera.aspect=W/H
@@ -632,7 +667,8 @@ let last=0,lightTime=0
 function animate(now){
   requestAnimationFrame(animate)
   if(document.hidden||dlg.open){last=previousTime=now;frameStart=0;return}
-  if(mobile&&now-last<14&&!changed)return
+  if(perfThrottleMs>0&&now-last<perfThrottleMs)return
+  if(mobile&&now-last<12&&!changed)return
   t+=previousTime?clamp((now-previousTime)*.001,0,.1):0;previousTime=now
   if(play&&now-lightTime>=55){
     setHour((hour+min(140,now-lightTime)*.00054)%24);lightTime=now
@@ -657,7 +693,7 @@ function animate(now){
     terrain.occludeRay.set(camera.position,aim,0);occStrength=0
     visit.update(t)
     render(visit.model.scene,camera,quality,.18,false,14)
-    last=now;changed=false;return
+    bootRendered=true;last=now;changed=false;return
   }
 
   zones.update(t,camera,quality)
@@ -698,7 +734,31 @@ function animate(now){
     env.prepare(camera,t,range)
   }
   render(scene,camera,quality,night,tiltShift&&!coasterPOV,range)
-  last=now;changed=false
+  bootRendered=true;last=now;changed=false
+}
+
+window.__everlandPerf={
+  get quality(){return quality},
+  get qualityName(){return ['가벼움','보통','최고','울트라'][quality]},
+  get fps(){return lastFps},
+  get mode(){return mode},
+  get mobile(){return mobile},
+  get lowPowerScale(){return lowPowerScale},
+  get pixelRatio(){return renderer.getPixelRatio()},
+  get bufferPixels(){return canvas.width*canvas.height},
+  throttleFrameMs(ms=0){perfThrottleMs=max(0,+ms||0);frameStart=frames=0;return perfThrottleMs},
+  simulateFps(fps,isInitial=!initialProbeDone){
+    applyFpsSample(+fps,isInitial)
+    return {
+      quality,
+      qualityName:['가벼움','보통','최고','울트라'][quality],
+      lowPowerScale,
+      pixelRatio:renderer.getPixelRatio(),
+      canvasW:canvas.width,
+      canvasH:canvas.height,
+      qualityNote:$('#qualityNote')?.textContent||''
+    }
+  }
 }
 
 window.__diorama={
@@ -716,7 +776,7 @@ window.__diorama={
   setOrbit(o){manual();Object.assign(orbit,o);changed=true},
   getState(){
     return {
-      mobile,mode,quality,W,H,
+      mobile,mode,quality,lowPowerScale,lastFps,W,H,
       canvasW:canvas.width,canvasH:canvas.height,
       pixelRatio:renderer.getPixelRatio(),
       orbit:{...orbit},
