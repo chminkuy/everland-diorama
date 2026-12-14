@@ -6,6 +6,8 @@ import {createTerrain} from './terrain.js'
 import {createZones} from './everland-zones.js'
 import {createEverlandRides} from './everland-rides.js'
 import {createFestival} from './festival.js'
+import {createPromenade} from './everland-promenade.js'
+import {createRideGuests} from './ride-guests.js'
 import {walkers, parkLights} from './park-life.js'
 import {optics} from './optics.js'
 import {weather} from './weather.js'
@@ -46,10 +48,24 @@ const attractionPark=createEverlandRides(T,map,heightAt)
 scene.add(attractionPark.group)
 const rides=attractionPark.rides
 const festival=createFestival(scene,map,terrain,mobile)
+const walkway=createPromenade(scene,terrain)
+const rideGuests=createRideGuests(T,scene,heightAt)
 const updateWalkers=walkers(scene,terrain.loop,heightAt,mobile)
 const setLanterns=parkLights(scene,map,heightAt)
 const snowfall=weather(scene,mobile,heightAt)
 const render=optics(renderer)
+
+let buildingDetails,loadingFacades=false
+function loadNearby(){
+  const agl=camera.position.y-heightAt(camera.position.x,camera.position.z)
+  if(loadingFacades||agl>340)return
+  loadingFacades=true
+  import('./everland-facades.js').then(({createFacades})=>{
+    buildingDetails=createFacades(T,scene,map,heightAt)
+    buildingDetails.setNight(terrain.night.value);buildingDetails.setSeason(season)
+    changed=refresh=true
+  }).catch(e=>{loadingFacades=false;console.error(e)})
+}
 
 let W,H,portrait,selected=0,changed=true,refresh=true
 let mode=-1,quality=mobile?1:2,tiltShift=false,precipitation=true
@@ -240,6 +256,7 @@ function chooseSeason(i){
   season=i
   all('#season button').forEach((el,j)=>el.setAttribute('aria-pressed',i===j))
   terrain.season(i);env.season(i);zones.setSeason(i);festival.setSeason(i)
+  walkway.setSeason(i);buildingDetails?.setSeason(i)
   renderer.shadowMap.needsUpdate=true
   changed=refresh=true
 }
@@ -483,6 +500,8 @@ function setHour(h){
   zones.setNight(night)
   attractionPark.setNight(night)
   festival.setNight(night)
+  walkway.setNight(night)
+  buildingDetails?.setNight(night)
   setLanterns(night)
   document.body.classList.toggle('dark',night>.45)
   const minutes=Math.round(h*60)
@@ -580,9 +599,9 @@ function animate(now){
     last=now;changed=false;return
   }
 
-  zones.update(t)
+  zones.update(t,camera,quality)
   attractionPark.update(t)
-  festival.update(t,hour)
+  festival.update(t,hour,camera)
 
   const range=coasterPOV?140:orbit.d
   if(coasterPOV){
@@ -595,10 +614,14 @@ function animate(now){
     setCamera();updateOverlay()
   }
 
+  loadNearby()
   const night=terrain.night.value
   env.configure(quality,aim,range,t)
   updateWalkers(t,camera,range,hour,quality,season)
+  rideGuests.update(t,camera,quality,hour)
+  walkway.update(camera,quality)
   terrain.trees.update(t,camera,quality)
+  buildingDetails?.update(t,camera,quality)
   snowfall.update(t,camera,season,night,quality,precipitation)
   env.prepare(camera,t,range)
   if(!coasterPOV&&t>.25&&quality>0){

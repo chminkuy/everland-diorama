@@ -423,6 +423,7 @@ function borderPlants(T,loop,heightAt,mobile) {
       if(r()<.38)continue
       const d=side*(4.2+r()*2.4)
       const x=p.x+d*dx, z=p.z+d*dz, y=heightAt(x,z)
+      if((x>-385&&x<-175&&z>58&&z<182)||(x>-65&&x<45&&z>-355&&z<-185))continue
       const kind=r()<.32?2:r()<.16?3:(r()<.55?0:1)
       list.push({kind,x,y,z,size:.34+r()*.48,angle:r()*tau,rand:r()})
     }

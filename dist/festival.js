@@ -1,4 +1,5 @@
 import * as T from './assets/three.module.min.js'
+import {createGardenFlora} from './garden-flora.js'
 
 // Four Seasons Garden seasonal 3D floral parterres, animated Musical Fountain,
 // Festa Garden Train, Moonlight Parade illuminated floats, and Night Fireworks!
@@ -11,67 +12,8 @@ export function createFestival(scene, map, terrain, mobile) {
   scene.add(group)
 
   const night = { value: 0 }
-
-  // 1. Seasonal 3D Flowerbeds & Topiaries in Four Seasons Garden & Rose Garden
-  const flowerSpots = []
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const bx = -302 + sx * 34, bz = 116 + sz * 25
-      for (let ix = -18; ix <= 18; ix += 3.6) {
-        for (let iz = -10; iz <= 10; iz += 3.4) {
-          const x = bx + ix, z = bz + iz
-          const band = Math.abs(Math.round((ix + 18) / 7.2) + (sx > 0 ? 1 : 0) + (sz > 0 ? 2 : 0)) % 4
-          flowerSpots.push({ x, y: heightAt(x, z), z, band, scale: .55 + ((ix * 7 + iz * 13) & 7) * .045 })
-        }
-      }
-    }
-  }
-  // Rose Garden concentric rings (-198, 122)
-  for (const r of [9, 16, 23]) {
-    const cnt = Math.round(r * 1.9)
-    for (let i = 0; i < cnt; i++) {
-      const a = i * tau / cnt, x = -198 + cos(a) * r, z = 122 + sin(a) * r
-      flowerSpots.push({ x, y: heightAt(x, z), z, band: (i + r) % 4, scale: .68 })
-    }
-  }
-
-  const bloomMat = new T.MeshLambertMaterial()
-  bloomMat.onBeforeCompile = s => {
-    s.uniforms.festNight = night
-    s.uniforms.winterGlow = { value: 0 }
-    bloomMat.userData.winterGlow = s.uniforms.winterGlow
-    s.fragmentShader = 'uniform float festNight,winterGlow;\n' + s.fragmentShader.replace(
-      '#include <color_fragment>',
-      '#include <color_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(festNight*(.18+.85*winterGlow));'
-    )
-  }
-  const bloomMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), bloomMat, flowerSpots.length)
-  bloomMesh.castShadow = false; bloomMesh.receiveShadow = true
-  const dummy = new T.Object3D(), col = new T.Color()
-  flowerSpots.forEach((f, i) => {
-    dummy.position.set(f.x, f.y + f.scale * .35, f.z)
-    dummy.scale.set(f.scale * 1.15, f.scale * .62, f.scale * 1.15)
-    dummy.rotation.set(0, i * 1.1, 0)
-    dummy.updateMatrix()
-    bloomMesh.setMatrixAt(i, dummy.matrix)
-  })
-  group.add(bloomMesh)
-
-  const seasonPalettes = [
-    [0xf4437c, 0xffc22e, 0xe82e46, 0x9b52e6], // Spring Tulips
-    [0xd92546, 0xff6b8b, 0x48a84c, 0xf7d148], // Summer Roses & Greenery
-    [0xe86d1f, 0xf4b627, 0xc93b24, 0xd98f2b], // Fall Chrysanthemums & Pumpkins
-    [0xffe082, 0xb8e6ff, 0xfff3c4, 0xffb2d1]  // Winter Romantic LED Illumination
-  ]
-  function colorFlowers(s) {
-    const pal = seasonPalettes[s]
-    flowerSpots.forEach((f, i) => {
-      bloomMesh.setColorAt(i, col.setHex(pal[f.band]))
-    })
-    bloomMesh.instanceColor.needsUpdate = true
-    if (bloomMat.userData.winterGlow) bloomMat.userData.winterGlow.value = s === 3 ? 1 : 0
-  }
-  colorFlowers(0)
+  const dummy = new T.Object3D()
+  const flora = createGardenFlora(group, terrain, night, mobile)
 
   // 2. Animated Musical Fountain at (-302, 116.5)
   const fountainY = 1.75
@@ -272,7 +214,8 @@ export function createFestival(scene, map, terrain, mobile) {
   const pTmp = new V(), tTmp = new V()
   let currentSeason = 0
 
-  function update(t, hour) {
+  function update(t, hour, camera) {
+    flora.update(t, camera)
     // 1. Musical Fountain choreographed water jets (paused only in deep winter freeze < 0? keep gentle glow in winter!)
     const winterScale = currentSeason === 3 ? .42 : 1
     jetSpecs.forEach(([jx, jz, maxH, ring], i) => {
@@ -320,7 +263,7 @@ export function createFestival(scene, map, terrain, mobile) {
   return {
     group,
     setNight(n) { night.value = n },
-    setSeason(s) { currentSeason = s; colorFlowers(s) },
+    setSeason(s) { currentSeason = s; flora.setSeason(s) },
     update
   }
 }

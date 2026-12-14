@@ -90,7 +90,12 @@ export function createTerrain(scene,map,mobile){
   const tex=new T.CanvasTexture(paper)
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4
 
-  const walkCurve=new T.CatmullRomCurve3(map.tracks.walk.map(([x,z])=>new T.Vector3(x,heightAt(x,z),z)),true)
+  const cleanWalk=[
+    [8,-340],[-5,-275],[-18,-218],[-78,-188],[-145,-140],[-210,-95],[-285,-55],
+    [-342,-5],[-348,46],[-365,74],[-366,118],[-362,158],[-302,162],[-238,158],
+    [-198,142],[-152,96],[-105,22],[-58,-52],[-28,-128],[-12,-195],[8,-285]
+  ]
+  const walkCurve=new T.CatmullRomCurve3(cleanWalk.map(([x,z])=>new T.Vector3(x,heightAt(x,z),z)),true)
   walkCurve.arcLengthDivisions=1600
   const walkPts=walkCurve.getPoints(640).map(p=>[p.x,p.z])
 
@@ -295,9 +300,9 @@ export function createTerrain(scene,map,mobile){
     for(let i=0;i<points.length;i++){
       const {x,y:z}=points[i],{x:a,y:b}=points[(i+1)%points.length]
       offset=vertices.length/3
-      const count=max(1,Math.round(hypot(x-a,z-b)/3.2))
-      pt(x,bottomY,z,wall,seed,-2,1);pt(x,topY,z,wall,seed,floors,1)
-      pt(a,topY,b,wall,seed+count,floors,1);pt(a,bottomY,b,wall,seed+count,-2,1)
+      const count=max(1,Math.round(hypot(x-a,z-b)/3.15))
+      pt(x,bottomY,z,wall,seed,-2.1,zone);pt(x,topY,z,wall,seed,floors,zone)
+      pt(a,topY,b,wall,seed+count,floors,zone);pt(a,bottomY,b,wall,seed+count,-2.1,zone)
       faces.push(offset,offset+1,offset+2,offset,offset+2,offset+3)
     }
   }
@@ -321,15 +326,53 @@ export function createTerrain(scene,map,mobile){
     s.fragmentShader='varying vec3 win;uniform float night,snow;\n'+s.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         if(win.z<-1.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.98,1.),snow*.86);
-        if(win.z>-.1&&win.y>0.){
-          vec2 f=fract(win.xy);vec2 aliasing=min(fwidth(win.xy),vec2(1.));
+        if(win.z>-.5&&win.y>0.){
+          vec2 f=fract(win.xy);
+          vec2 aliasing=min(fwidth(win.xy),vec2(1.));
+          float amount=max(aliasing.x,aliasing.y);
+          float nearView=1.-smoothstep(.032,.28,amount);
           float streak=fract(sin(dot(floor(win.xy),vec2(13.451,95.41)))*6751.2);
-          vec2 opening=vec2(.28,.30);
-          vec2 mask=1.-smoothstep(opening-aliasing*.5,opening+aliasing*.5+.001,abs(f-.5));
-          float pane=mix(mask.x*mask.y,opening.x*opening.y*4.,max(aliasing.x,aliasing.y));
-          vec3 tint=vec3(.14,.25,.35)*(.72+.48*streak);
-          diffuseColor.rgb=mix(diffuseColor.rgb,tint,pane*.88);
-          totalEmissiveRadiance+=(.28+.72*night)*night*pane*mix(step(.32,streak),.45,max(aliasing.x,aliasing.y))*vec3(1.,.72,.34)*1.05;
+          bool arched=(win.z<.5||abs(win.z-3.)<.5);
+          vec2 opening=vec2(.265,.30);
+          vec2 q=f-vec2(.5,.48);
+          float archDist=arched&&q.y>.08?length(vec2(q.x,max(0.,q.y-.08))*vec2(1.,1.18))-.265:max(abs(q.x)-opening.x,abs(q.y)-opening.y);
+          float rawPane=1.-smoothstep(-aliasing.x*.5,aliasing.x*.5+.002,archDist);
+          float pane=mix(rawPane,opening.x*opening.y*3.8,clamp(amount,0.,1.));
+          vec3 tint=vec3(.11,.21,.31)*(.7+.52*streak);
+          if(nearView>.001){
+            vec3 outward=inverseTransformDirection(normalize(vNormal),viewMatrix);
+            vec3 eyeRay=inverseTransformDirection(normalize(-vViewPosition),viewMatrix);
+            vec3 skyRay=reflect(eyeRay,outward);
+            float spec=pow(1.-abs(dot(outward,eyeRay)),2.2);
+            tint=mix(tint,mix(vec3(.07,.16,.24),vec3(.38,.68,.90),smoothstep(-.2,.45,skyRay.y)),.52);
+            tint+=spec*vec3(.09,.17,.22);
+            // Cross mullions & stone/wood window frame bevel
+            float vline=smoothstep(.013,.024,abs(f.x-.5));
+            float hline=smoothstep(.012,.024,abs(f.y-.54));
+            float frameRing=smoothstep(-.042,-.022,archDist)*(1.-smoothstep(-.004,.012,archDist));
+            float frame=max(frameRing,rawPane*(1.-vline*hline));
+            vec3 frameCol=abs(win.z-4.)<.5?vec3(.44,.31,.21):vec3(.95,.92,.86);
+            tint=mix(tint,frameCol,frame*nearView*.84);
+            // Brick & stone masonry mortar courses
+            bool brick=(abs(win.z-1.)<.5||abs(win.z-3.)<.5)&&diffuseColor.r>diffuseColor.b+.07;
+            vec2 grid=brick?vec2(win.x*11.,win.y*24.):vec2(win.x*4.5,win.y*8.5);
+            grid.x+=mod(floor(grid.y),2.)*.5;
+            vec2 cell=fract(grid);
+            float seam=1.-smoothstep(.02,.09,min(cell.x,cell.y));
+            float mottled=fract(sin(dot(floor(grid),vec2(22.,75.1)))*884.4);
+            float detail=nearView*(1.-smoothstep(.014,.055,amount));
+            diffuseColor.rgb*=1.+(mottled-.5)*(brick?.26:.11)*detail;
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.64,.59,.52),seam*detail*(brick?.52:.26));
+            pane*=1.-nearView*frame*.14;
+          }
+          // Floor cornice ledges & vertical bay shadow lines
+          float ledge=(1.-smoothstep(.038,.085+.16*amount,abs(f.y-.04)))*(1.-smoothstep(.2,.72,amount));
+          float bay=smoothstep(.43,.54,abs(f.x-.5));
+          diffuseColor.rgb*=1.-.11*bay*(1.-amount);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.92,.86),ledge*.56);
+          diffuseColor.rgb=mix(diffuseColor.rgb,tint,pane*.92);
+          diffuseColor.rgb*=.74+.26*smoothstep(0.,2.5,win.y);
+          totalEmissiveRadiance+=(.24+.76*night)*night*pane*mix(step(.30,streak),.42,amount)*mix(vec3(1.,.64,.26),vec3(1.,.84,.58),streak)*1.08;
         }`)
   }
   const parkBuildings=new T.Mesh(bGeo,bMat)

@@ -213,9 +213,21 @@ export function createEverlandRides(T, map, heightAt) {
         tb.beam(railSteel, [p1.x + right.x * s, p1.y + right.y * s + .18, p1.z + right.z * s],
           [p2.x + right.x * s, p2.y + right.y * s + .18, p2.z + right.z * s], .12, .12)
       }
-      // Cross ties
+      // Cross ties + lift-hill steel chain trough & wooden safety catwalk handrails!
       tb.beam(darkWood, [p1.x - right.x * .95, p1.y - .12, p1.z - right.z * .95],
         [p1.x + right.x * .95, p1.y - .12, p1.z + right.z * .95], .22, .18)
+      const uSample = i / N_SAMPLES
+      if (uSample >= .04 && uSample <= .32) {
+        tb.beam(iron, [p1.x, p1.y + .02, p1.z], [p2.x, p2.y + .02, p2.z], .18, .12)
+        // Side wooden maintenance catwalk & handrail posts
+        const cw = 1.22
+        tb.beam(wood, [p1.x + right.x * cw, p1.y - .08, p1.z + right.z * cw],
+          [p2.x + right.x * cw, p2.y - .08, p2.z + right.z * cw], .48, .08)
+        tb.beam(ivory, [p1.x + right.x * (cw + .24) + normal.x * .86, p1.y + normal.y * .86, p1.z + right.z * (cw + .24) + normal.z * .86],
+          [p2.x + right.x * (cw + .24) + normal.x * .86, p2.y + normal.y * .86, p2.z + right.z * (cw + .24) + normal.z * .86], .06, .06)
+        tb.beam(wood, [p1.x + right.x * (cw + .24), p1.y - .05, p1.z + right.z * (cw + .24)],
+          [p1.x + right.x * (cw + .24) + normal.x * .88, p1.y + normal.y * .88, p1.z + right.z * (cw + .24) + normal.z * .88], .07, .07)
+      }
 
       // Vertical & battered wooden bents + X-bracing down to 3D mountain terrain!
       const gy = heightAt(p1.x, p1.z)
