@@ -11,6 +11,7 @@ import {createRideGuests} from './ride-guests.js'
 import {walkers, parkLights} from './park-life.js'
 import {optics} from './optics.js'
 import {weather} from './weather.js'
+import {createParkAudio} from './audio.js'
 
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
 const {min,max,sin,cos,PI,hypot,atan2}=Math
@@ -55,6 +56,7 @@ const updateWalkers=walkers(scene,terrain.loop,heightAt,mobile)
 const setLanterns=parkLights(scene,map,heightAt)
 const snowfall=weather(scene,mobile,heightAt)
 const render=optics(renderer)
+const parkAudio=createParkAudio()
 
 let buildingDetails,loadingFacades=false
 function loadNearby(){
@@ -723,6 +725,16 @@ $('#share').onclick=async()=>{
   showToast('현재 장면 링크를 복사했습니다')
 }
 
+const soundBtn=$('#sound')
+soundBtn.onclick=async()=>{
+  const on=await parkAudio.toggle()
+  soundBtn.setAttribute('aria-pressed',on)
+  const label=on?'환경음 끄기':'환경음 켜기'
+  soundBtn.setAttribute('aria-label',label)
+  soundBtn.title=label
+  icon(soundBtn,on?'soundOn':'soundOff')
+}
+
 const dlg=$('#modal')
 for(const id of ['info','help'])$('#'+id).onclick=()=>{
   const info=id==='info'
@@ -861,6 +873,7 @@ function animate(now){
   if(visit.place){
     terrain.occludeRay.set(camera.position,aim,0);occStrength=0
     visit.update(t)
+    parkAudio.update({t,hour,night:terrain.night.value,camera,coasterPOV:false,visitPlace:visit.place,season})
     render(visit.model.scene,camera,quality,.18,false,14)
     bootRendered=true;last=now;changed=false;return
   }
@@ -890,6 +903,7 @@ function animate(now){
 
   loadNearby()
   const night=terrain.night.value
+  parkAudio.update({t,hour,night,camera,coasterPOV,visitPlace:'',season})
   env.configure(quality,aim,range,t)
   updateWalkers(t,camera,range,hour,quality,season)
   rideGuests.update(t,camera,quality,hour)
@@ -930,6 +944,7 @@ window.__everlandPerf={
   }
 }
 
+window.__everlandAudio=parkAudio
 window.__diorama={
   view,
   resolveViewOcclusion,

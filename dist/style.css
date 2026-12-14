@@ -26,7 +26,7 @@ h1 img{height:1.43em;width:1.35em}
 #info svg,#share svg{width:19px}
 #toast{position:absolute;top:calc(max(var(--margin),env(safe-area-inset-top)) + 54px);right:var(--pad);z-index:9;padding:10px 16px;border-radius:20px;font-size:.875rem;font-weight:700;color:#142d48;pointer-events:none;animation:toastIn .2s ease-out}
 @keyframes toastIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-#expand svg{width:20px}
+#expand svg,#sound svg{width:20px}
 nav,aside{position:absolute;top:48%;transform:translateY(-50%);display:flex;flex-direction:column}
 nav{left:var(--pad);gap:3px;padding:9px;border-radius:23px}
 nav button{padding:0 16px;justify-content:flex-start;gap:12px;height:clamp(40px,5.6vh,51px);border-radius:15px;min-width:154px;font-size:.97rem}
@@ -119,7 +119,7 @@ h1{position:relative;isolation:isolate}
 [role=switch][aria-checked=true]{background:#1470ac}
 [role=switch][aria-checked=true]::before{transform:translateX(17px)}
 @media(hover:hover){.flyout button:not([role=switch]):hover,nav #more:hover{background:#dceeff;color:#125d93}}
-.flyout .places button[aria-pressed=true],.choice button[aria-pressed=true],#more[aria-expanded=true],#more.active,#tune[aria-expanded=true]{background:#166baf;color:white}
+.flyout .places button[aria-pressed=true],.choice button[aria-pressed=true],#more[aria-expanded=true],#more.active,#tune[aria-expanded=true],#sound[aria-pressed=true]{background:#166baf;color:white}
 .places button[aria-pressed=true] svg{color:white}
 .rideTag{font-size:.84rem;gap:6px;background:#15334ce8}
 .rideTag svg{width:16px;height:16px}
@@ -180,7 +180,7 @@ h1{position:relative;isolation:isolate}
  .actions{gap:8px}
  #info span,#share span,.scale,.foot a{display:none}
  .circle,#info,#share{height:38px;width:38px;padding:0}
- #info svg,#share svg,#expand svg{width:18px}
+ #info svg,#share svg,#expand svg,#sound svg{width:18px}
  #toast{top:calc(max(var(--margin),env(safe-area-inset-top)) + 44px);font-size:.81rem;padding:8px 13px}
  #north{width:44px;height:44px}
  aside{gap:9px;top:45%}
