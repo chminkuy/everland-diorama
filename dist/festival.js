@@ -216,11 +216,12 @@ export function createFestival(scene, map, terrain, mobile) {
 
   function update(t, hour, camera) {
     flora.update(t, camera)
-    // 1. Musical Fountain choreographed water jets (paused only in deep winter freeze < 0? keep gentle glow in winter!)
+    // 1. Musical Fountain choreographed water jets (gentle resting shimmer before 09:00 opening & after 22:00 closing)
     const winterScale = currentSeason === 3 ? .42 : 1
+    const openJet = .28 + .72 * T.MathUtils.smoothstep(hour, 8.65, 9.25) * (1 - T.MathUtils.smoothstep(hour, 21.85, 22.15))
     jetSpecs.forEach(([jx, jz, maxH, ring], i) => {
       const wave = .42 + .58 * (.5 + .5 * sin(t * 2.6 - ring * 1.15 + (i % 5) * .35))
-      const h = max(.4, maxH * wave * winterScale)
+      const h = max(.35, maxH * wave * winterScale * openJet)
       dummy.position.set(-302 + jx, fountainY, 116.5 + jz)
       dummy.scale.set(1, h, 1)
       dummy.rotation.set(0, 0, 0)
@@ -229,8 +230,9 @@ export function createFestival(scene, map, terrain, mobile) {
     })
     jetsMesh.instanceMatrix.needsUpdate = true
 
-    // 2. Festa Garden Train
-    const trainHead = (t * .014) % 1
+    // 2. Festa Garden Train (operates 08:50..22:10, parked quietly at station overnight)
+    const trainOpen = hour >= 8.8 && hour <= 22.15
+    const trainHead = trainOpen ? (t * .014) % 1 : .02
     trainCars.forEach((car, c) => {
       const u = (trainHead - c * .013 + 1) % 1
       trainCurve.getPointAt(u, pTmp)
@@ -239,8 +241,10 @@ export function createFestival(scene, map, terrain, mobile) {
       car.rotation.y = atan2(tTmp.x, tTmp.z)
     })
 
-    // 3. Moonlight Parade Floats (active evening & night, parked on parade staging otherwise, or continuous festive parade!)
-    const paradeActive = night.value > .15 || (hour >= 13.5 && hour <= 15.5)
+    // 3. Daytime Carnival Parade (13:15–15:25) & Night Moonlight Parade (19:50–21:50)
+    const dayParade = hour >= 13.2 && hour <= 15.4
+    const moonParade = night.value > .15 && hour >= 19.8 && hour <= 21.88
+    const paradeActive = dayParade || moonParade
     paradeFloats.forEach((fl, i) => {
       fl.visible = paradeActive
       if (!paradeActive) return
@@ -251,8 +255,9 @@ export function createFestival(scene, map, terrain, mobile) {
       fl.rotation.y = atan2(tTmp.x, tTmp.z)
     })
 
-    // 4. Night Fireworks (active whenever dusk/night > 0.45!)
-    const fwStrength = T.MathUtils.smoothstep(night.value, .45, .82)
+    // 4. Night Multimedia Fireworks climax (20:10–21:55, winding down quietly by 22:00 closing!)
+    const fwWindow = T.MathUtils.smoothstep(hour, 19.75, 20.25) * (1 - T.MathUtils.smoothstep(hour, 21.68, 21.96))
+    const fwStrength = T.MathUtils.smoothstep(night.value, .45, .82) * fwWindow
     fireworks.visible = fwStrength > .01
     if (fireworks.visible) {
       fwUniforms.time.value = t

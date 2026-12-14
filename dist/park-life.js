@@ -137,7 +137,9 @@ export function walkers(scene,loop,heightAt,mobile){
     if(dist>2200){items.visible=false;return}
     items.visible=true
     const eye=camera.position,range=[780,1500,1920,2400][quality]
-    const daylight=hour<6||hour>22.5?.25:hour<8||hour>20.5?.75:1
+    const morningRamp=.10+.90*T.MathUtils.smoothstep(hour,8.4,10.1)
+    const closingQuiet=1-.88*T.MathUtils.smoothstep(hour,21.45,22.25)
+    const daylight=hour<6?.08:morningRamp*closingQuiet
     for(const mesh of items.children)mesh.count=0
     for(const person of people){
       if(!person.priority&&person.late>daylight)continue

@@ -110,11 +110,29 @@
  </div>
  <div class="rule"></div>
  <div id="timebar">
- <button id="play" class="circle" aria-label="타임랩스 재생" title="타임랩스 재생" data-icon="play" aria-pressed="false"></button>
- <div class="clock" data-icon="sun"><output for="hour">14:00</output></div>
- <div class="slider">
- <input type="range" min="0" max="1440" step="1" value="840" id="hour" aria-label="하루 중 시각">
- <div class="ticks" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+ <button id="play" class="circle" aria-label="하루 타임랩스 재생" title="하루 타임랩스 재생" data-icon="play" aria-pressed="false"></button>
+ <div class="timeCol">
+  <div class="timeHead">
+   <div class="clock" data-icon="sun"><output for="hour">14:00</output></div>
+   <span id="stageBadge" data-stage="1">주간 카니발 퍼레이드</span>
+  </div>
+  <div class="slider">
+   <input type="range" min="0" max="1440" step="1" value="840" id="hour" aria-label="하루 중 시각">
+   <div class="chapterDots" aria-hidden="true">
+    <i data-dot="0" style="left:39.58%"></i>
+    <i data-dot="1" style="left:58.33%"></i>
+    <i data-dot="2" style="left:75%"></i>
+    <i data-dot="3" style="left:87.5%"></i>
+    <i data-dot="4" style="left:91.67%"></i>
+   </div>
+  </div>
+  <div id="chapters" role="group" aria-label="하루 주요 시간대">
+   <button type="button" class="chapterPill" data-chapter="0" data-hour="9.5" aria-pressed="false" title="09:30 · 개장 · 아침 정원">개장</button>
+   <button type="button" class="chapterPill" data-chapter="1" data-hour="14" aria-pressed="true" title="14:00 · 주간 카니발 퍼레이드">퍼레이드</button>
+   <button type="button" class="chapterPill" data-chapter="2" data-hour="18" aria-pressed="false" title="18:00 · 해 질 녘 황금빛 계곡">해 질 녘</button>
+   <button type="button" class="chapterPill" data-chapter="3" data-hour="21" aria-pressed="false" title="21:00 · 문라이트 퍼레이드 · 불꽃쇼">불꽃놀이</button>
+   <button type="button" class="chapterPill" data-chapter="4" data-hour="22" aria-pressed="false" title="22:00 · 폐장 · 고요한 밤">폐장</button>
+  </div>
  </div>
  </div>
 </section>

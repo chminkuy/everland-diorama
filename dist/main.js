@@ -179,6 +179,25 @@ function adaptive(now){
 
 const VIEW_SLUGS=['overview','fourseasons','texpress','globalfair','safari','tulip','magictree','windmill','rosegarden','pandagate','fireworks','texpress-closeup','thunderfalls','columbus','amazon','spacewheel','skycruise']
 const SEASON_SLUGS=['spring','summer','fall','winter']
+const DAILY_CHAPTERS=[
+  {id:0,hour:9.5,short:'개장',badge:'개장 · 아침 정원'},
+  {id:1,hour:14,short:'퍼레이드',badge:'주간 카니발 퍼레이드'},
+  {id:2,hour:18,short:'해 질 녘',badge:'해 질 녘 황금빛 계곡'},
+  {id:3,hour:21,short:'불꽃놀이',badge:'문라이트 퍼레이드 · 불꽃쇼'},
+  {id:4,hour:22,short:'폐장',badge:'폐장 · 고요한 밤'}
+]
+function chapterIndexForHour(h){
+  if(h>=6&&h<12.5)return 0
+  if(h>=12.5&&h<16.8)return 1
+  if(h>=16.8&&h<19.8)return 2
+  if(h>=19.8&&h<21.85)return 3
+  return 4
+}
+function timelapseRate(h){
+  const g=(c,w)=>Math.exp(-Math.pow((h-c)/w,2))
+  const slow=.32*g(9.5,.45)+.42*g(14,.55)+.60*g(18,.52)+.66*g(21,.52)+.45*g(22.3,.35)
+  return max(.18,.86*(1-min(.79,slow)))
+}
 let gondolaTour=false,gondolaStart=0,coasterPOV=false,skyline=true,animation=null,walk=false,walkStart=0,play=false,hour=14,season=0
 let lastViewSlug='overview',activeVisit='',applyingHash=false,hashTimer=0,lastPlaySync=0
 
@@ -762,7 +781,7 @@ function updateOverlay(){
     const p=pos.clone().project(camera)
     const x=(p.x+1)*W/2, y=(1-p.y)*H/2-h
     const left=id<0?28:48
-    const visible=p.z<1&&p.z>0&&x>left&&x<W-48&&y<(portrait?H-184:H-(H<520?64:88))&&y>(portrait?92:56)&&
+    const visible=p.z<1&&p.z>0&&x>left&&x<W-48&&y<(portrait?H-202:H-(H<520?74:98))&&y>(portrait?92:56)&&
       (id>=11?orbit.d<=560&&orbit.d>95&&selected!==id:orbit.d>360)&&!walk&&!gondolaTour&&!coasterPOV&&
       !(x<(W<861?146:194)&&!portrait&&y>H*.24&&y<H*.72)&&
       !occupied.some(o=>Math.abs(o.x-x)<(id<0?64:102)&&Math.abs(o.y-y)<(id<0?22:40))
@@ -799,15 +818,21 @@ function setHour(h,sync=false,immediate=false){
   $('output').textContent=value
   const clock=$('.clock'),symbol=night>.45?'moon':'sun'
   if(clock.dataset.icon!==symbol){clock.dataset.icon=symbol;icon(clock,symbol)}
+  const chapIdx=chapterIndexForHour(h),chap=DAILY_CHAPTERS[chapIdx]
+  const badge=$('#stageBadge')
+  if(badge){badge.textContent=chap.badge;badge.dataset.stage=chapIdx}
+  all('.chapterPill').forEach((b,i)=>b.setAttribute('aria-pressed',i===chapIdx))
+  all('.chapterDots i').forEach((d,i)=>d.classList.toggle('active',i===chapIdx))
   changed=refresh=true
   if(sync)syncHash(immediate)
 }
 
 function playback(state,sync=true){
+  if(state&&(hour>=22.3||hour<8.5))setHour(9,false,false)
   play=state
   const btn=$('#play')
   btn.setAttribute('aria-pressed',play)
-  btn.title=play?'타임랩스 일시정지':'타임랩스 재생'
+  btn.title=play?'하루 타임랩스 일시정지':'하루 타임랩스 재생'
   btn.setAttribute('aria-label',btn.title)
   icon(btn,play?'pause':'play')
   if(!play&&sync)syncHash(true)
@@ -815,6 +840,10 @@ function playback(state,sync=true){
 $('#play').onclick=()=>playback(!play)
 $('#hour').oninput=e=>{playback(false,false);setHour(+e.target.value/60,true,false)}
 $('#hour').onchange=()=>syncHash(true)
+all('.chapterPill').forEach(b=>b.onclick=()=>{
+  playback(false,false)
+  setHour(+b.dataset.hour,true,true)
+})
 all('#season button').forEach((b,i)=>b.onclick=()=>chooseSeason(i))
 
 let toastTimer=0
@@ -977,9 +1006,17 @@ function animate(now){
   if(perfThrottleMs>0&&now-last<perfThrottleMs)return
   if(mobile&&now-last<12&&!changed)return
   t+=previousTime?clamp((now-previousTime)*.001,0,.1):0;previousTime=now
-  if(play&&now-lightTime>=55){
-    setHour((hour+min(140,now-lightTime)*.00054)%24);lightTime=now
-    if(now-lastPlaySync>=1200){writeHashNow();lastPlaySync=now}
+  if(play&&now-lightTime>=45){
+    const dtSec=min(.14,(now-lightTime)*.001)
+    const nextHour=hour+dtSec*timelapseRate(hour)
+    lightTime=now
+    if(nextHour>=22.5){
+      setHour(22.5,true,true)
+      playback(false,true)
+    }else{
+      setHour(nextHour,false)
+      if(now-lastPlaySync>=1200){writeHashNow();lastPlaySync=now}
+    }
   }else if(!play)lightTime=now
 
   if(animation){
@@ -1096,10 +1133,14 @@ window.__diorama={
     return {x:(v.x+1)*W/2,y:(1-v.y)*H/2,z:v.z}
   },
   getAnimalSpots(){return zones.animalSpots},
+  timelapseRate,
+  chapterIndexForHour,
   getState(){
     return {
       mobile,mode,quality,lowPowerScale,lastFps,W,H,
-      selected,season,hour,hash:location.hash,viewSlug:currentViewSlug(),
+      selected,season,hour,play,
+      chapter:DAILY_CHAPTERS[chapterIndexForHour(hour)],
+      hash:location.hash,viewSlug:currentViewSlug(),
       activeCardKey,
       canvasW:canvas.width,canvasH:canvas.height,
       pixelRatio:renderer.getPixelRatio(),

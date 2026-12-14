@@ -155,7 +155,9 @@ export function createRideGuests(T, scene, heightAt) {
     group.visible = active
     if (!active) return
 
-    density = hour < 7 || hour > 22 ? .32 : hour < 9.5 || hour > 20.5 ? .72 : 1
+    const openRamp = .12 + .88 * T.MathUtils.smoothstep(hour, 8.5, 10.15)
+    const closeFade = 1 - .86 * T.MathUtils.smoothstep(hour, 21.45, 22.2)
+    density = hour < 6 ? .10 : openRamp * closeFade
     body.count = round.count = 0
 
     // 1. Guests shuffling forward along each attraction's zig-zag queue line!

@@ -356,23 +356,26 @@ export function createParkAudio() {
       gains.fireworks = 0
     } else {
       const fDist = distToNearest(pos, EMITTERS.fountain)
-      gains.fountain = attenuate(fDist, 48, 360) * winterWater
+      const fHours = hour >= 8.9 && hour < 22 ? 1 : 0.35
+      gains.fountain = attenuate(fDist, 48, 360) * winterWater * fHours
 
       const cDist = distToNearest(pos, EMITTERS.coaster)
-      const cBase = coasterPOV ? 0.92 : attenuate(cDist, 88, 500)
+      const cHours = coasterPOV || (hour >= 9 && hour < 22) ? 1 : 0.2
+      const cBase = coasterPOV ? 0.92 : attenuate(cDist, 88, 500) * cHours
       gains.coaster = min(1, cBase)
 
       const savGain = attenuate(distToNearest(pos, EMITTERS.safariSavanna), 95, 440)
       const panGain = attenuate(distToNearest(pos, EMITTERS.pandaGrove), 52, 240)
       gains.safari = max(savGain, panGain)
 
-      const paradeActive = night > 0.15 || (hour >= 13.5 && hour <= 15.5)
-      const carouselActive = hour >= 9 && hour <= 22.5
+      const paradeActive = (hour >= 13.2 && hour <= 15.4) || (night > 0.15 && hour >= 19.8 && hour <= 21.88)
+      const carouselActive = hour >= 9 && hour < 22
       const pGain = paradeActive ? attenuate(distToNearest(pos, EMITTERS.parade), 55, 360) : 0
       const rGain = carouselActive ? attenuate(distToNearest(pos, EMITTERS.carousel), 44, 300) * 0.85 : 0
       gains.parade = max(pGain, rGain)
 
-      const fwStrength = night > 0.45 ? min(1, (night - 0.45) / 0.35) : 0
+      const fwWindow = hour >= 19.75 && hour < 21.96 ? min(1, (hour - 19.75) / 0.4, (21.96 - hour) / 0.28) : 0
+      const fwStrength = night > 0.45 ? min(1, (night - 0.45) / 0.35) * fwWindow : 0
       gains.fireworks = fwStrength > 0 ? attenuate(distToNearest(pos, EMITTERS.fireworks), 140, 1050) * fwStrength : 0
     }
 
