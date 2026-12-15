@@ -218,8 +218,8 @@ export function createZones(T, map, heightAt) {
     // Dutch Windmill at (-348, 156) + wooden stage gallery railing & shutters
     const wx = -348, wz = 156, wy = heightAt(wx, wz)
     b.tube(brick, wx, wy + 3.2, wz, 5.4, 6.4, 4.6, 8, -1)
-    b.tube(0x5c4334, wx, wy + 9.8, wz, 4.5, 7.2, 3.1, 8, -1)
-    b.ball(0x3f332c, wx, wy + 14.1, wz, 3.3, 0, 2.6, 3.3, true)
+    b.tube(0x7a563c, wx, wy + 9.8, wz, 4.5, 7.2, 3.1, 8, -1)
+    b.ball(0x594235, wx, wy + 14.1, wz, 3.3, 0, 2.6, 3.3, true)
     b.hoop(cream, wx, wy + 6.5, wz, 5.3, .26, .6, 16)
     for (let i = 0; i < 16; i++) {
       const a = i * tau / 16
