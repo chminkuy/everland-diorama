@@ -225,10 +225,19 @@ function currentViewSlug(){
   if(selected>=0&&VIEW_SLUGS[selected])return VIEW_SLUGS[selected]
   return lastViewSlug||'overview'
 }
+let weatherPreset='clear'
+function setWeatherPreset(mode,fromUser=false){
+  weatherPreset=snowfall.setPreset(mode)
+  for(const b of document.querySelectorAll('#weatherPresets button'))b.setAttribute('aria-pressed',b.dataset.weather===weatherPreset)
+  if(fromUser&&weatherPreset==='mist'){playback(false,false);setHour(6.75,false)}
+  syncHash(true)
+}
+for(const b of document.querySelectorAll('#weatherPresets button'))b.onclick=()=>setWeatherPreset(b.dataset.weather,true)
 function writeHashNow(){
   clearTimeout(hashTimer);hashTimer=0
   if(applyingHash)return
-  const next='#view='+currentViewSlug()+'&season='+(SEASON_SLUGS[season]||'spring')+'&t='+formatHourParam(hour)
+  const wq=weatherPreset&&weatherPreset!=='clear'?'&weather='+weatherPreset:''
+  const next='#view='+currentViewSlug()+'&season='+(SEASON_SLUGS[season]||'spring')+'&t='+formatHourParam(hour)+wq
   if(location.hash!==next){
     try{history.replaceState(null,'',next)}catch{}
   }
@@ -961,8 +970,10 @@ function parseHashState(rawHash=location.hash){
       else if(/^\d+$/.test(vRaw)&&+vRaw>=0&&+vRaw<VIEW_SLUGS.length)parsedView=+vRaw
     }
   }
-  if(parsedView===null&&parsedSeason===null&&parsedHour===null)return null
-  return {view:parsedView,season:parsedSeason,hour:parsedHour}
+  const wRaw=(params.get('weather')||'').toLowerCase()
+  const parsedWeather=['clear','rain','mist','firstsnow'].includes(wRaw)?wRaw:null
+  if(parsedView===null&&parsedSeason===null&&parsedHour===null&&parsedWeather===null)return null
+  return {view:parsedView,season:parsedSeason,hour:parsedHour,weather:parsedWeather}
 }
 
 function applyHash(instant=false){
@@ -972,6 +983,7 @@ function applyHash(instant=false){
   try{
     if(parsed.season!==null)chooseSeason(parsed.season,false)
     if(parsed.hour!==null){playback(false,false);setHour(parsed.hour,false)}
+    if(parsed.weather!==null)setWeatherPreset(parsed.weather,false)
     if(parsed.view!==null){
       if(typeof parsed.view==='number'){
         go(parsed.view,{instant,keepTime:parsed.hour!==null,keepSeason:parsed.season!==null,sync:false})
@@ -1074,7 +1086,7 @@ function animate(now){
   walkway.update(camera,quality)
   terrain.trees.update(t,camera,quality)
   buildingDetails?.update(t,camera,quality,terrain.occludeRay)
-  snowfall.update(t,camera,season,night,quality,precipitation)
+  snowfall.update(t,camera,season,night,quality,precipitation,scene.fog)
   env.prepare(camera,t,range)
   if(!coasterPOV&&t>.25&&quality>0){
     env.capture(t,hour,season,[snowfall.field])
